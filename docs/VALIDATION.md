@@ -11,6 +11,7 @@
 | JVM 단위 테스트 | 9개 통과, 실패/오류/건너뜀 0 |
 | mobile Android Lint | 오류 0, 경고 10 |
 | wear Android Lint | 오류 0, 경고 6 |
+| GitHub Actions (Linux) | 동일 앱 소스의 빌드·단위 테스트·양쪽 Lint 성공: [실행 로그](https://github.com/GoSang05/Galaxy-Watch-Phone-Controller/actions/runs/46281542272) |
 | 계측 테스트 APK | 컴파일 및 패키징 성공 |
 | 휴대전화 에뮬레이터 설치 | 앱·테스트 APK 모두 설치 성공 |
 | 앱 실행/설정 영속성 계측 테스트 | AppSmokeTest 1개 통과 (40.617초) |
@@ -37,6 +38,7 @@ Lint 경고는 targetSdk 36 유지, API 31 접근성 메타데이터의 API 30 �
 - 최신 Compose의 compileSdk 요구 사항에 따라 SDK 36에서 37.2로 컴파일 설정을 수정했습니다. minSdk 30 / targetSdk 36을 유지했습니다.
 - 느린 SDK 다운로드를 공식 URL 분할 다운로드로 복구하고 공식 SHA-1과 비교했습니다. 수동 설치 플랫폼의 패키지 메타데이터 네임스페이스 오류를 수정했습니다. 로컬 `work/android-sdk`는 검증 플랫폼과 기존 SDK 도구를 참조하며 소스 배포에는 포함하지 않습니다.
 - wear 모듈에서 다른 모듈의 nullable 속성을 직접 smart cast하던 컴파일 오류를 지역 변수로 수정했습니다.
+- GitHub CI에서 제거된 SDK `tools` 패키지를 요청하던 구성을 수정하고, 현재 SDK를 지원하는 setup-android v4로 갱신한 뒤 Linux 원격 빌드까지 성공했습니다.
 - 두 APK와 계측 APK를 실제 컴파일하고 서명했습니다. 제공 바이너리는 같은 debug 키를 사용하며 개인 릴리스 서명 키는 포함하지 않습니다.
 
 ## 에뮬레이터와 미검증 범위
