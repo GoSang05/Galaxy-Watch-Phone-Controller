@@ -2,7 +2,6 @@ package dev.galaxy.airmouse.core
 
 import org.junit.Assert.*
 import org.junit.Test
-import kotlin.math.abs
 
 class CoreTest {
     @Test fun packetRoundTripAndMalformedInputs() {
@@ -47,33 +46,24 @@ class CoreTest {
         assertTrue(g.accept("w",Packet(Kind.MOVE,2,1,t),t))
         assertFalse(g.accept("w",Packet(Kind.MOVE,1,101,t),t))
     }
-    @Test fun stillWristDoesNotAccumulateDrift() {
-        val engine=MotionEngine(); val g=Vec3(0.0,0.0,9.81)
-        var distance=0.0
-        repeat(100_000) { i -> val d=engine.sample(Vec3(.002,-.004,.008),g,1_000_000L+i*10_000_000L); distance+=abs(d.x)+abs(d.y).toDouble() }
-        assertEquals(0.0,distance,0.0)
+    @Test fun touchFramesKeepCursorAndVerticalScrollIndependent() {
+        val b = TouchpadBuffer()
+        b.move(4f, -2f); b.move(1f, 0f); b.scroll(3f)
+        assertEquals(listOf(TouchMotion(Kind.MOVE,15f,-6f),TouchMotion(Kind.SCROLL,0f,9f)),b.drain())
+        assertTrue(b.drain().isEmpty())
     }
-    @Test fun movingWristStopsImmediatelyAndDoesNotJumpAfterPause() {
-        val e=MotionEngine(); val g=Vec3(0.0,0.0,9.81)
-        repeat(50) { e.sample(Vec3(0.0,0.0,.5),g,1_000_000L+it*10_000_000L) }
-        assertEquals(Delta(0f,0f),e.sample(Vec3.ZERO,g,501_000_000L))
-        assertEquals(Delta(0f,0f),e.sample(Vec3(0.0,0.0,1.0),g,3_000_000_000L))
+    @Test fun stalledSenderCannotAccumulateAnOldTouchBacklog() {
+        val b = TouchpadBuffer()
+        b.move(100_000f,-100_000f)
+        assertEquals(listOf(TouchMotion(Kind.MOVE,96f,-96f)),b.drain())
+        repeat(1000) { b.move(2f,2f); b.drain() }
+        assertTrue(b.drain().isEmpty())
     }
-    @Test fun yawIsRollIndependentAndVerticalPoseIsSafe() {
-        fun run(g: Vec3): Delta {
-            val e=MotionEngine(); e.sample(g.unit()*.8,g,1_000_000)
-            return e.sample(g.unit()*.8,g,11_000_000)
-        }
-        val a=run(Vec3(0.0,0.0,9.81)); val b=run(Vec3(9.81,0.0,0.0))
-        assertTrue(a.x<0); assertEquals(a.x,b.x,.001f)
-        assertEquals(Delta(0f,0f),run(Vec3(0.0,9.81,0.0)))
-    }
-    @Test fun calibrationRejectsMovementAndCommitsStationaryBias() {
-        val c=BiasCalibration(); val bias=Vec3(.01,.02,-.01)
-        repeat(100) { assertNull(c.add(Vec3(.8,0.0,0.0),9.81,1_000_000L+it*10_000_000)) }
-        var result: Vec3?=null
-        repeat(160) { i -> result=c.add(bias,9.81,2_000_000_000L+i*10_000_000) ?: result }
-        assertNotNull(result); assertEquals(bias.x,result!!.x,.000001)
+    @Test fun disconnectDropsPendingInputAndRejectsNonFiniteValues() {
+        val b = TouchpadBuffer()
+        b.move(3f,4f); b.scroll(9f); b.clear()
+        b.move(Float.NaN,2f); b.move(1f,Float.POSITIVE_INFINITY); b.scroll(Float.NEGATIVE_INFINITY)
+        assertTrue(b.drain().isEmpty())
     }
     @Test fun cursorClampsAndPreservesRelativePositionOnRotation() {
         val b=CursorBounds(); b.resize(1080f,2400f); b.move(99_999f,-99_999f)

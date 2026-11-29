@@ -1,92 +1,70 @@
-# Galaxy Watch Air Mouse
+# Galaxy Watch Touchpad — Air Mouse 1.1
 
-Galaxy Watch8(Wear OS 6)의 손목 회전으로 Android 휴대전화에 접근성 기반 가상 커서를 표시하고 터치 제스처를 실행하는 Kotlin / Jetpack Compose 앱입니다. 현재 디렉터리에서 새로 작성했으며 기존 앱·프로젝트 코드를 가져오지 않았습니다.
+Galaxy Watch를 Android 휴대전화의 무선 터치패드로 사용하는 Kotlin / Jetpack Compose 앱입니다. 워치 앱을 열면 화면 **왼쪽 ¾은 터치패드, 오른쪽 ¼은 세로 스크롤 바**가 됩니다. v1.1부터 자이로스코프·가속도계·회전 벡터 입력과 센서 보정·모드/시작 버튼을 제거했습니다. 센서를 등록하거나 손목 움직임을 읽지 않습니다.
 
-> 물리 마우스/HID 드라이버가 아닙니다. 설치 가능한 개발용 APK와 실제 Galaxy Watch8에서의 품질 검증은 구분해야 합니다. 정확한 검증 결과는 [검증 보고서](docs/VALIDATION.md)를 확인하세요.
+## 설치와 시작
 
-## 설치
+[개발용 APK·소스 다운로드](https://github.com/GoSang05/Galaxy-Watch-Phone-Controller/releases/tag/v1.1.0-dev)
 
-[GitHub 개발용 APK 다운로드](https://github.com/GoSang05/Galaxy-Watch-Phone-Controller/releases/tag/v1.0.0-dev)에서 두 APK를 받을 수 있습니다.
+1. 휴대전화에 `airmouse-mobile-debug.apk`, 워치에 `airmouse-wear-debug.apk`를 설치합니다. 휴대전화 Android 11/API 30 이상, 워치 Wear OS/API 30 이상이 필요합니다. 두 기기는 Galaxy Wearable로 페어링되어 있어야 하며 Google Play 서비스가 필요합니다.
+2. 휴대전화 앱의 **커서 제어 설정하기**에서 안내를 읽고 Android 접근성 설정의 **Air Mouse 커서 제어**를 직접 켭니다. Samsung에서는 보통 `접근성 → 설치된 앱`에 있습니다. 앱이 접근성을 자동으로 켜거나 보안 제한을 우회하지 않습니다.
+3. 휴대전화 화면 잠금을 풀고 앱의 **입력 수신**을 켭니다.
+4. 워치에서 Air Mouse를 엽니다. **연결됨**으로 바뀌면 바로 사용합니다. 별도의 시작 버튼이나 모드 전환은 없습니다.
 
-휴대전화: Android 11(API 30) 이상, Google Play 서비스와 Galaxy Wearable 페어링 필요. 워치: Wear OS 3(API 30) 이상, 주 대상은 Watch8 / Wear OS 6입니다.
-
-1. 휴대전화에 `airmouse-mobile-debug.apk`를 설치합니다.
-2. 워치 개발자 옵션에서 무선 디버깅을 켜고 PC와 페어링한 뒤 `airmouse-wear-debug.apk`를 설치합니다. 아래 명령의 주소와 포트는 워치 화면의 값을 사용합니다. 페어링 포트와 연결 포트는 다릅니다.
+워치 APK는 PC의 ADB 무선 디버깅으로 설치할 수 있습니다. PC와 워치를 같은 Wi-Fi에 연결한 뒤 개발자 옵션의 무선 디버깅에서 페어링합니다. 페어링 포트와 연결 포트는 서로 다르므로 각 화면의 값을 사용하세요.
 
 ```powershell
 adb pair WATCH_IP:PAIRING_PORT
-adb connect WATCH_IP:DEBUG_PORT
-adb devices -l
+adb connect WATCH_IP:CONNECT_PORT
+adb -s WATCH_IP:CONNECT_PORT install -r airmouse-wear-debug.apk
 adb -s PHONE_SERIAL install -r airmouse-mobile-debug.apk
-adb -s WATCH_IP:DEBUG_PORT install -r airmouse-wear-debug.apk
 ```
 
-3. 휴대전화 앱 → **커서 제어 설정하기** → 안내 동의 → Android 접근성 설정에서 **Air Mouse 커서 제어**를 직접 활성화합니다. Samsung에서는 보통 `설정 → 접근성 → 설치된 앱`에 있습니다.
-4. 사이드로드 앱의 접근성 활성화가 Android의 제한된 설정에 의해 차단되면 OS가 제공하는 앱 정보 화면의 제한된 설정 허용 절차를 사용합니다. 앱이 이 제한을 우회하거나 접근성을 자동 활성화하지 않습니다.
-5. 휴대전화 화면 잠금을 풀고 앱의 **입력 수신**을 켭니다.
-6. 워치에서 Air Mouse를 열고 **연결됨 / 준비 완료**를 확인한 뒤 **시작**을 누릅니다.
+기존 앱 위에 `install -r`로 업데이트하면 설정을 유지합니다. 두 APK는 같은 applicationId(`dev.galaxy.airmouse`)와 같은 인증서여야 Data Layer로 통신합니다. 제공 릴리스의 두 APK를 함께 사용하고 다른 PC/CI의 debug APK와 섞지 마세요. 설치 후 무선 디버깅을 꺼도 앱 통신은 유지됩니다.
 
-두 APK의 applicationId(`dev.galaxy.airmouse`)와 서명 인증서가 같아야 Data Layer로 통신합니다. 제공 APK는 같은 환경의 debug 키로 서명됩니다. 다른 PC에서 다시 빌드한 APK와 섞지 마세요. 서명이 다르면 기존 앱 제거 또는 같은 키를 이용한 재빌드가 필요합니다. 제거 시 설정이 초기화됩니다.
+## 조작
 
-## 사용법
+| 화면 | 조작 | 휴대전화 동작 |
+|---|---|---|
+| 왼쪽 75% | 손가락을 밀기 | 상대 커서 이동 |
+| 왼쪽 75% | 한 번 탭 | 클릭 |
+| 왼쪽 75% | 두 번 탭 | 더블클릭 |
+| 왼쪽 75% | 길게 터치 | 길게 누르기 |
+| 오른쪽 25% | 아래로 밀기 | 페이지 아래쪽으로 스크롤 |
+| 오른쪽 25% | 위로 밀기 | 페이지 위쪽으로 스크롤 |
 
-- 워치 상단 가장자리를 전방으로 향하게 하고 화면은 대략 위쪽을 보게 합니다. **손목 포인터**에서 좌우·상하 회전으로 이동합니다. 시계를 수직으로 세운 불안정한 자세에서는 이동을 멈춥니다.
-- 큰 클릭 영역: 한 번 탭 = 클릭, 두 번 탭 = 더블클릭, 길게 터치 = 휴대전화 길게 누르기. 더블탭 구분을 위해 단일 탭에는 Compose의 탭 판정 지연이 있습니다.
-- **드래그 잡기** → 손목 또는 터치패드로 이동 → **드래그 놓기**. 안전을 위해 드래그는 최대 30초입니다.
-- **손목 스크롤**에서 손목을 움직이면 커서가 가리키는 지점에서 스와이프합니다. 화면 끝에서는 커서를 먼저 중앙으로 옮기세요.
-- **터치패드**에서 클릭 영역을 손가락으로 밀어 보조 입력을 사용합니다. 이 모드에서는 자이로 입력을 중지합니다.
-- **센서 보정**을 누르고 손목을 1.5초 이상 가만히 둡니다. 움직임이 감지되면 측정 구간을 다시 시작하며, 12초 안에 완료하지 못하면 기존 보정값을 유지합니다.
-- 휴대전화: 속도, 워치 기본 감도, X/Y 반전, 축 교환, 데드존, 커서 크기·화살표/원/십자선 선택. 워치 감도는 휴대전화 기본 감도에 곱해지는 추가 배율입니다.
-- **정지**, 워치 앱 화면 이탈, 휴대전화 잠금·입력 수신 중지, 연결 응답 중단 시 입력을 중지합니다. 연결 응답 중단의 휴대전화 안전 정지는 최대 약 2.6초입니다. 재연결 후 다시 시작을 눌러야 합니다.
-- 워치는 활성 상태에서 화면을 계속 켭니다. 사용 후 정지하면 센서가 해제되고 화면 유지도 해제됩니다. 앱을 나가면 통신 리스너까지 해제됩니다.
+손가락을 떼고 다시 올리면 그 지점부터 상대 이동을 시작합니다. 오른쪽 영역은 커서를 움직이지 않으며, 가로 움직임도 무시합니다. 영역 경계를 넘어 밀어도 처음 손가락을 댄 영역의 동작을 유지합니다. 스크롤 thumb는 손가락 움직임을 보여주고 놓으면 가운데로 돌아옵니다. 현재 페이지의 절대 스크롤 위치를 읽는 기능은 없습니다.
+
+휴대전화에서 커서 속도·X/Y 반전·축 교환·크기·모양을 저장할 수 있습니다. 커서 방향/속도 설정은 오른쪽 세로 스크롤에 영향을 주지 않습니다. 단일 탭은 더블탭 여부를 구분하는 짧은 판정 지연이 있습니다.
+
+워치 앱을 벗어나면 입력·통신 리스너와 화면 유지가 중지됩니다. 연결이 끊기면 휴대전화의 약 2.5초 watchdog가 커서와 입력을 해제합니다. 워치 앱이 계속 열려 있으면 연결 복구 후 다시 준비 상태가 됩니다. 연결이 없는 동안 한 터치를 나중에 재생하지 않습니다.
 
 ## 빌드
 
-Android Studio에서 저장소 루트의 `settings.gradle.kts`를 엽니다. JDK 25(이 환경의 Android Studio JBR), Android SDK Platform 37.2, Build Tools 36.0.0이 필요합니다. Gradle 9.6.0 / AGP 9.5.3 / Kotlin 2.4.21 / Compose BOM 2026.11.01 / Wear Compose Material3 1.7.2 / Play services wearable 20.0.1을 고정했습니다. 컴파일 SDK 37.2와 실행 대상(targetSdk 36)은 별개입니다.
+Android Studio에서 루트 `settings.gradle.kts`를 엽니다. Gradle 9.6.0, AGP 9.5.3, Kotlin 2.4.21, Compose BOM 2026.11.01, Wear Compose Material3 1.7.2, Play services wearable 20.0.1, Coroutines 1.11.0을 고정했습니다. SDK Platform 37.2 / Build Tools 36.0.0, JDK 25에서 빌드합니다. minSdk 30 / targetSdk 36입니다.
 
-`local.properties`에 로컬 SDK 경로를 설정하거나 `ANDROID_HOME`을 지정하세요. SDK·서명 키·토큰은 저장소에 포함하지 않습니다.
+`local.properties`에 자신의 SDK 경로를 지정하거나 `ANDROID_HOME`을 설정하세요. 로컬 SDK·서명 키·기기 주소·페어링 코드는 저장소에 포함하지 않습니다.
 
 ```powershell
-.\gradlew.bat :core:test :mobile:assembleDebug :wear:assembleDebug :mobile:lintDebug :wear:lintDebug
+.\gradlew.bat :core:test :mobile:assembleDebug :wear:assembleDebug :mobile:lintDebug :wear:lintDebug :wear:assembleDebugAndroidTest
 ```
 
-macOS/Linux에서는 `chmod +x gradlew` 후 `./gradlew`를 사용합니다. 처음에는 공식 Google Maven / Maven Central / Gradle 서버 접근이 필요합니다.
+Linux/macOS는 `chmod +x gradlew` 후 `./gradlew`를 사용합니다. 최초 빌드는 공식 Maven/Gradle 저장소 접속이 필요합니다.
 
-생성 위치:
+- 휴대전화 APK: `mobile/build/outputs/apk/debug/mobile-debug.apk`
+- 워치 APK: `wear/build/outputs/apk/debug/wear-debug.apk`
+- 단위 테스트: `core/build/reports/tests/test/index.html`
+- 워치 UI 테스트: `wear/src/androidTest/.../TouchpadUiTest.kt`
+- 패키징: 소스를 커밋한 뒤 `scripts/package.ps1`
 
-- `mobile/build/outputs/apk/debug/mobile-debug.apk`
-- `wear/build/outputs/apk/debug/wear-debug.apk`
-- `core/build/reports/tests/test/index.html`
-- 각 앱의 `build/reports/lint-results-debug.html`
+GitHub Actions도 동일한 JVM 테스트·두 APK 빌드·Lint를 실행합니다. UI 테스트는 기기/에뮬레이터에서 별도로 실행하며 실제 휴대전화에 입력을 보내지 않는 화면 단위 테스트입니다.
 
-릴리스 배포 시 두 모듈에 동일한 개인 릴리스 키를 별도로 설정하세요. 제공 debug APK는 Play Store 배포용이 아닙니다. GitHub Actions는 같은 빌드·테스트·Lint를 실행하며 APK를 artifact로 보관합니다.
+## 구성과 한계
 
-## 구현과 구조
+`core`는 프레임별 입력 합산·프로토콜·순번/세션/오래된 입력 검사·화면 경계, `link`는 Wear Data Layer, `wear`는 두 터치 영역과 연결 수명주기, `mobile`은 접근성 커서·제스처·설정을 담당합니다.
 
-| 모듈 | 책임 |
-|---|---|
-| `core` | 52바이트 프로토콜, 세션·순번·유효 시간 검사, 상대 회전 입력, 정지 보정, 경계 처리; Android 없는 JVM 테스트 |
-| `link` | CapabilityClient 발견, MessageClient 송수신, 기기 선택, 수명주기·오류 처리 |
-| `wear` | 센서 융합 입력, 100Hz 자이로/50Hz 전송 상한, 보정, 클릭 명령 확인·재시도, 원형 UI·터치패드 |
-| `mobile` | 사용자 동의 안내·설정 저장, AccessibilityService, 비접촉 오버레이, 직렬 제스처·연속 드래그 |
+실제 Bluetooth HID 마우스 대신 `TYPE_ACCESSIBILITY_OVERLAY`와 `dispatchGesture`를 사용합니다. 호버·우클릭·다중 디스플레이는 지원하지 않습니다. 잠금 화면이나 시스템이 차단하는 화면은 조작하지 않습니다. 스크롤은 커서가 가리키는 지점의 터치 스와이프로 실행되므로 스크롤 가능한 콘텐츠 위에 커서를 두세요. 직접 손가락 터치·다른 접근성 서비스와 제스처가 충돌할 수 있습니다. 체감 지연과 정밀도는 Data Layer 경로와 Android 스케줄링에 영향을 받습니다.
 
-[설계 상세](docs/ARCHITECTURE.md)와 [실기기 점검표](docs/DEVICE_TEST_PLAN.md)를 함께 제공합니다.
+화면 내용을 읽거나 저장하지 않습니다. 이동/클릭은 페어링된 앱 사이의 Google Play 서비스 Data Layer로만 전송하며 분석 서버를 두지 않습니다. 화면을 읽지 않으므로 스크롤 바가 실제 페이지 위치를 알 수 없습니다.
 
-## 제한 사항
-
-- 시스템 마우스 포인터, hover, 우클릭, 다중 디스플레이, PC 제어는 지원하지 않습니다. 주 디스플레이의 터치 제스처를 대신 실행합니다.
-- 잠금 화면·화면 꺼짐에서는 동작하지 않습니다. 앱/시스템 보안 정책으로 차단된 화면은 조작할 수 없습니다. 시스템 보안 제한을 우회하지 않습니다.
-- 실제 손가락 터치와 접근성 제스처가 동시에 실행되면 Android가 제스처를 취소할 수 있습니다. 다른 접근성 앱·확대 기능과의 조합은 기기별 검증이 필요합니다.
-- 드래그는 64ms 연속 stroke로 갱신합니다. Data Layer와 Android 제스처 스케줄링 지연이 추가되며 하드웨어 마우스 수준의 지연을 보장하지 않습니다.
-- 근거리 노드를 우선 선택합니다. 원격/클라우드 경유 연결은 지연이 커질 수 있으며 250ms를 초과한 입력은 버립니다. 시계 차이는 왕복 지연을 이용해 추정하므로 비대칭 지연에 의한 오차가 남습니다.
-- 중력 기반 자세 보정은 손목의 모든 자세를 완벽히 해석하지 못합니다. Watch8 실측 축 방향과 감도 튜닝이 필요하며 반전·축 교환 설정을 제공합니다.
-- 서비스는 화면 내용을 읽지 않습니다. 배터리·센서·이동 데이터는 외부 분석 서버로 보내거나 기록하지 않습니다. 전송은 Google Play 서비스 Data Layer를 통하므로 연결 경로 자체는 플랫폼이 관리합니다.
-
-## 공식 API 근거
-
-- [Wear OS Data Layer 개요](https://developer.android.com/training/wearables/data/overview)
-- [Data Layer 클라이언트 선택](https://developer.android.com/training/wearables/data/client-types)
-- [Android 모션 센서](https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion)
-- [접근성 서비스와 제스처](https://developer.android.com/guide/topics/ui/accessibility/service)
-- [연속 StrokeDescription](https://developer.android.com/reference/android/accessibilityservice/GestureDescription.StrokeDescription)
-- [Compose BOM](https://developer.android.com/develop/ui/compose/bom)
+[검증 결과](docs/VALIDATION.md) · [설계](docs/ARCHITECTURE.md) · [실기기 점검표](docs/DEVICE_TEST_PLAN.md)

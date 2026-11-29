@@ -69,9 +69,12 @@ class AirMouseService : AccessibilityService() {
         remoteActive=true
         try { overlay.show() } catch (e: Exception) { stopInput(); ServiceBridge.state.value=ServiceBridge.state.value.copy(error=e.localizedMessage); return }
         val s=settings.state.value
-        var dx=if(s.swapAxes) p.y else p.x
-        var dy=if(s.swapAxes) p.x else p.y
-        dx*=s.speed*(if(s.invertX) -1 else 1); dy*=s.speed*(if(s.invertY) -1 else 1)
+        // Scroll is always vertical and independent of cursor axis/speed settings.
+        var dx=if(s.swapAxes && p.kind==Kind.MOVE) p.y else p.x
+        var dy=if(s.swapAxes && p.kind==Kind.MOVE) p.x else p.y
+        if(p.kind==Kind.MOVE) {
+            dx*=s.speed*(if(s.invertX) -1 else 1); dy*=s.speed*(if(s.invertY) -1 else 1)
+        }
         when(p.kind) {
             Kind.MOVE -> { overlay.move(dx.coerceIn(-160f,160f),dy.coerceIn(-160f,160f)); gestures.move(overlay.bounds.x,overlay.bounds.y) }
             Kind.SCROLL -> { scrollX=(scrollX+dx*2).coerceIn(-400f,400f); scrollY=(scrollY+dy*2).coerceIn(-400f,400f) }
@@ -85,13 +88,11 @@ class AirMouseService : AccessibilityService() {
         ServiceBridge.state.value=ServiceBridge.state.value.copy(active=true,dragging=gestures.dragging,latencyMs=((t-p.time)/1_000_000).coerceAtLeast(0))
     }
     private fun status(node: String,p: Packet,ack: Boolean,rejected: Boolean=false) {
-        val s=settings.state.value
-        val reply=Packet(Kind.STATUS,p.session,p.sequence,now(),p.time,s.watchSensitivity,s.deadzone,
-            (if(available()) Packet.READY else 0) or (if(gestures.dragging) Packet.DRAGGING else 0) or (if(ack) Packet.ACK else 0) or (if(rejected) Packet.REJECTED else 0) or (if(p.session in retiredSessions) Packet.REARM else 0))
+        val reply=Packet(Kind.STATUS,p.session,p.sequence,now(),p.time,
+            flags=(if(available()) Packet.READY else 0) or (if(gestures.dragging) Packet.DRAGGING else 0) or (if(ack) Packet.ACK else 0) or (if(rejected) Packet.REJECTED else 0) or (if(p.session in retiredSessions) Packet.REARM else 0))
         scope.launch { link.send(node,reply) }
     }
     fun refreshSettings() { settings.refresh(); overlay.settings=settings.state.value; if (!available()) { retireSession(); stopInput() } }
-    fun calibrateWatch() { source?.let { node -> scope.launch { link.send(node,Packet(Kind.CALIBRATE,session,time=now())) } } }
     private fun stopInput() {
         remoteActive=false; scrollX=0f; scrollY=0f
         if (::gestures.isInitialized) gestures.release()

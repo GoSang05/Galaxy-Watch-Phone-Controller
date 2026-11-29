@@ -36,10 +36,10 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         Text("GALAXY WATCH CONTROLLER",color=MaterialTheme.colorScheme.primary,fontSize=11.sp,letterSpacing=2.sp)
                         Text("Air Mouse",style=MaterialTheme.typography.headlineLarge)
-                        Text("손목에서 시작하는 자유로운 제어",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("워치를 여는 순간, 손끝으로 제어",color=MaterialTheme.colorScheme.onSurfaceVariant)
                         Card(shape=RoundedCornerShape(28.dp)) {
                             Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                                Text(if(status.active) "●  커서 제어 중" else if(status.running && s.enabled) "●  워치 활성화 대기" else "○  일시 중지",color=if(status.active) Color(0xFF80E6BD) else MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
+                                Text(if(status.active) "●  터치패드 제어 중" else if(status.running && s.enabled) "●  워치 입력 대기" else "○  일시 중지",color=if(status.active) Color(0xFF80E6BD) else MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
                                 Text(link.node?.let { "${link.name} · ${if(link.nearby) "근거리 연결" else "원격 연결 (지연 가능)"}" } ?: "워치 앱 설치·페어링을 확인하세요")
                                 if(status.battery>=0) Text("워치 배터리 ${status.battery}%  ·  추정 입력 지연 ${status.latencyMs} ms")
                                 Text("접근성 서비스: ${if(status.running) "사용 중" else "활성화 필요"}")
@@ -51,13 +51,9 @@ class MainActivity : ComponentActivity() {
                         (status.error ?: link.error)?.let { Text(it,color=MaterialTheme.colorScheme.error) }
                         SettingsCard("움직임") {
                             ValueSlider("커서 속도",s.speed,.25f..3f,"%.2f×".format(s.speed)) { update(s.copy(speed=it)) }
-                            ValueSlider("워치 감도",s.watchSensitivity,.3f..3f,"%.2f×".format(s.watchSensitivity)) { update(s.copy(watchSensitivity=it)) }
-                            ValueSlider("정지 데드존",s.deadzone,0.01f..0.15f,"%.3f rad/s".format(s.deadzone)) { update(s.copy(deadzone=it)) }
                             SettingSwitch("좌우 방향 반전",s.invertX) { update(s.copy(invertX=it)) }
                             SettingSwitch("상하 방향 반전",s.invertY) { update(s.copy(invertY=it)) }
                             SettingSwitch("X / Y축 교환",s.swapAxes) { update(s.copy(swapAxes=it)) }
-                            OutlinedButton(onClick={ServiceBridge.service?.calibrateWatch()},enabled=status.running && link.node!=null,modifier=Modifier.fillMaxWidth()) { Text("워치 센서 보정 요청") }
-                            Text("워치 앱을 열고 손목을 1.5초 이상 가만히 두세요. 보정 중에는 커서가 멈춥니다.",style=MaterialTheme.typography.bodySmall)
                         }
                         SettingsCard("커서 모양") {
                             ValueSlider("크기",s.cursorSize,16f..48f,"${s.cursorSize.toInt()} dp") { update(s.copy(cursorSize=it)) }
@@ -66,8 +62,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         SettingsCard("시작하기") {
-                            Text("1  휴대전화와 워치에 각각 APK를 설치합니다.\n2  Galaxy Wearable에서 두 기기를 페어링합니다.\n3  위의 접근성 설정에서 Air Mouse를 켭니다.\n4  워치 앱을 열고 ‘시작’을 누릅니다.")
-                            Text("워치 상단 가장자리를 앞쪽으로 향하게 하고 화면을 대략 위로 둔 자세로 시작하세요. 시계를 수직으로 세우면 커서가 잠시 멈춥니다.")
+                            Text("1  휴대전화와 워치에 각각 APK를 설치합니다.\n2  Galaxy Wearable에서 두 기기를 페어링합니다.\n3  위의 접근성 설정에서 Air Mouse를 켭니다.\n4  워치 앱을 열면 바로 터치패드가 나타납니다.")
+                            Text("왼쪽 ¾: 손가락 이동과 탭으로 커서·클릭 제어\n오른쪽 ¼: 위아래로 밀어 스크롤\n워치 앱을 벗어나면 입력이 중지됩니다.")
                             Text("접근성 제스처를 이용하므로 실제 마우스 포인터·호버·우클릭은 지원하지 않습니다. 잠금 화면에서는 동작하지 않습니다.",style=MaterialTheme.typography.bodySmall)
                         }
                         Text("개인정보 보호 · 화면 내용을 읽거나 수집하지 않습니다. 입력은 페어링된 기기 사이의 Data Layer로만 전송합니다.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
