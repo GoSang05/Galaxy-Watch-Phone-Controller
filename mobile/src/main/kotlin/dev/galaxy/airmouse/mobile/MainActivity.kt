@@ -1,0 +1,92 @@
+package dev.galaxy.airmouse.mobile
+
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.galaxy.airmouse.link.WearLink
+
+class MainActivity : ComponentActivity() {
+    private lateinit var store: SettingsStore
+    private var discovery: WearLink?=null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState); enableEdgeToEdge(); store=SettingsStore(this)
+        discovery=WearLink(this,"airmouse_watch_v1") { _,_ -> }; discovery?.start()
+        setContent {
+            val s by store.state.collectAsState()
+            val status by ServiceBridge.state.collectAsState()
+            val link by discovery!!.state.collectAsState()
+            var showConsent by remember { mutableStateOf(false) }
+            fun update(next: MouseSettings) { store.update(next); ServiceBridge.service?.refreshSettings() }
+            MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFF80D8FF),background=Color(0xFF080E18),surface=Color(0xFF152033),secondary=Color(0xFFB7C9E8))) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                        Text("GALAXY WATCH CONTROLLER",color=MaterialTheme.colorScheme.primary,fontSize=11.sp,letterSpacing=2.sp)
+                        Text("Air Mouse",style=MaterialTheme.typography.headlineLarge)
+                        Text("손목에서 시작하는 자유로운 제어",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Card(shape=RoundedCornerShape(28.dp)) {
+                            Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Text(if(status.active) "●  커서 제어 중" else if(status.running && s.enabled) "●  워치 활성화 대기" else "○  일시 중지",color=if(status.active) Color(0xFF80E6BD) else MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
+                                Text(link.node?.let { "${link.name} · ${if(link.nearby) "근거리 연결" else "원격 연결 (지연 가능)"}" } ?: "워치 앱 설치·페어링을 확인하세요")
+                                if(status.battery>=0) Text("워치 배터리 ${status.battery}%  ·  추정 입력 지연 ${status.latencyMs} ms")
+                                Text("접근성 서비스: ${if(status.running) "사용 중" else "활성화 필요"}")
+                                Button(onClick={showConsent=true},modifier=Modifier.fillMaxWidth()) { Text(if(status.running) "접근성 설정 열기" else "커서 제어 설정하기") }
+                                SettingSwitch("입력 수신",s.enabled) { update(s.copy(enabled=it)) }
+                                if(status.running) TextButton(onClick={ServiceBridge.service?.disableSelf()}) { Text("접근성 서비스 완전히 중지") }
+                            }
+                        }
+                        (status.error ?: link.error)?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+                        SettingsCard("움직임") {
+                            ValueSlider("커서 속도",s.speed,.25f..3f,"%.2f×".format(s.speed)) { update(s.copy(speed=it)) }
+                            ValueSlider("워치 감도",s.watchSensitivity,.3f..3f,"%.2f×".format(s.watchSensitivity)) { update(s.copy(watchSensitivity=it)) }
+                            ValueSlider("정지 데드존",s.deadzone,0.01f..0.15f,"%.3f rad/s".format(s.deadzone)) { update(s.copy(deadzone=it)) }
+                            SettingSwitch("좌우 방향 반전",s.invertX) { update(s.copy(invertX=it)) }
+                            SettingSwitch("상하 방향 반전",s.invertY) { update(s.copy(invertY=it)) }
+                            SettingSwitch("X / Y축 교환",s.swapAxes) { update(s.copy(swapAxes=it)) }
+                            OutlinedButton(onClick={ServiceBridge.service?.calibrateWatch()},enabled=status.running && link.node!=null,modifier=Modifier.fillMaxWidth()) { Text("워치 센서 보정 요청") }
+                            Text("워치 앱을 열고 손목을 1.5초 이상 가만히 두세요. 보정 중에는 커서가 멈춥니다.",style=MaterialTheme.typography.bodySmall)
+                        }
+                        SettingsCard("커서 모양") {
+                            ValueSlider("크기",s.cursorSize,16f..48f,"${s.cursorSize.toInt()} dp") { update(s.copy(cursorSize=it)) }
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                listOf("화살표","원형","십자선").forEachIndexed { index,label -> FilterChip(selected=s.shape==index,onClick={update(s.copy(shape=index))},label={Text(label)}) }
+                            }
+                        }
+                        SettingsCard("시작하기") {
+                            Text("1  휴대전화와 워치에 각각 APK를 설치합니다.\n2  Galaxy Wearable에서 두 기기를 페어링합니다.\n3  위의 접근성 설정에서 Air Mouse를 켭니다.\n4  워치 앱을 열고 ‘시작’을 누릅니다.")
+                            Text("워치 상단 가장자리를 앞쪽으로 향하게 하고 화면을 대략 위로 둔 자세로 시작하세요. 시계를 수직으로 세우면 커서가 잠시 멈춥니다.")
+                            Text("접근성 제스처를 이용하므로 실제 마우스 포인터·호버·우클릭은 지원하지 않습니다. 잠금 화면에서는 동작하지 않습니다.",style=MaterialTheme.typography.bodySmall)
+                        }
+                        Text("개인정보 보호 · 화면 내용을 읽거나 수집하지 않습니다. 입력은 페어링된 기기 사이의 Data Layer로만 전송합니다.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if(showConsent) AlertDialog(onDismissRequest={showConsent=false},title={Text("접근성 권한 안내")},text={Text("Air Mouse는 다른 앱 위에 커서를 표시하고, 워치에서 요청한 탭·길게 누르기·드래그·스크롤을 실행합니다. 화면 내용이나 입력 내역을 읽거나 저장하지 않습니다. Android 설정에서 직접 동의하고 활성화해야 하며 언제든 해제할 수 있습니다.")},confirmButton={TextButton(onClick={showConsent=false; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("설정으로 이동")}},dismissButton={TextButton(onClick={showConsent=false}){Text("취소")}})
+                }
+            }
+        }
+    }
+    override fun onResume() { super.onResume(); if(::store.isInitialized) store.refresh() }
+    override fun onDestroy() { discovery?.close(); super.onDestroy() }
+}
+
+@Composable private fun SettingsCard(title: String,content: @Composable ColumnScope.()->Unit) {
+    Card(shape=RoundedCornerShape(26.dp),modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) { Text(title,style=MaterialTheme.typography.titleLarge); content() } }
+}
+@Composable private fun SettingSwitch(label: String,value: Boolean,onChange: (Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) { Text(label,modifier=Modifier.weight(1f)); Switch(checked=value,onCheckedChange=onChange) }
+}
+@Composable private fun ValueSlider(label: String,value: Float,range: ClosedFloatingPointRange<Float>,display: String,onChange: (Float)->Unit) {
+    Column { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(label); Text(display,color=MaterialTheme.colorScheme.primary) }; Slider(value=value,onValueChange=onChange,valueRange=range) }
+}
