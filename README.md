@@ -6,6 +6,8 @@ Galaxy Watch8(Wear OS 6)의 손목 회전으로 Android 휴대전화에 접근�
 
 ## 설치
 
+[GitHub 개발용 APK 다운로드](https://github.com/GoSang05/Galaxy-Watch-Phone-Controller/releases/tag/v1.0.0-dev)에서 두 APK를 받을 수 있습니다.
+
 휴대전화: Android 11(API 30) 이상, Google Play 서비스와 Galaxy Wearable 페어링 필요. 워치: Wear OS 3(API 30) 이상, 주 대상은 Watch8 / Wear OS 6입니다.
 
 1. 휴대전화에 `airmouse-mobile-debug.apk`를 설치합니다.
