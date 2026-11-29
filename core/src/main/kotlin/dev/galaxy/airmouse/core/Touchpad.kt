@@ -2,7 +2,6 @@ package dev.galaxy.airmouse.core
 
 import kotlin.math.abs
 
-const val TOUCHPAD_FRACTION = 0.75f
 data class TouchMotion(val kind: Kind, val x: Float, val y: Float)
 
 /** Frame-local watch dp -> phone pixel input. Cursor and scroll never share a backlog. */

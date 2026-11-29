@@ -20,16 +20,12 @@ class TouchpadUiTest {
             MaterialTheme { TouchpadScreen(WatchState(ready=ready), { x,y -> moves.add(Offset(x,y)) }, { scrolls.add(it) }, { actions.add(it) }) }
         }
     }
-    @Test fun screenIsSplitIntoPhysicalThreeQuartersAndOneQuarter() {
+    @Test fun wholeScreenIsOneTouchpadWithoutScrollbar() {
         show()
         val root = compose.onNodeWithTag("touch-surface").fetchSemanticsNode().boundsInRoot
         val pad = compose.onNodeWithTag("touchpad").fetchSemanticsNode().boundsInRoot
-        val bar = compose.onNodeWithTag("scrollbar").fetchSemanticsNode().boundsInRoot
-        assertEquals(root.width*.75f,pad.width,1f)
-        assertEquals(root.width*.25f,bar.width,1f)
-        assertEquals(pad.right,bar.left,1f)
-        assertEquals(root.height,pad.height,1f)
-        assertEquals(root.height,bar.height,1f)
+        assertEquals(root, pad)
+        compose.onNodeWithTag("scrollbar").assertDoesNotExist()
     }
     @Test fun padSwipeMovesCursorWithoutClicksOrScroll() {
         show()
@@ -38,19 +34,57 @@ class TouchpadUiTest {
         assertTrue(moves.sumOf { it.x.toDouble() } > 0)
         assertTrue(scrolls.isEmpty()); assertTrue(actions.isEmpty())
     }
-    @Test fun scrollbarSwipeOnlyProducesVerticalScroll() {
+    @Test fun doubleTapHoldDragOnlyScrollsAndReleaseRestoresMovement() {
         show()
-        compose.onNodeWithTag("scrollbar").performTouchInput { swipe(Offset(width*.5f,height*.65f),Offset(width*.5f,height*.35f),300) }
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            click(center)
+            advanceEventTime(100)
+            down(center)
+            // Holding the second tap must not turn into a long press.
+            advanceEventTime(700)
+            moveBy(Offset(0f, -height * .25f))
+            advanceEventTime(700)
+            moveBy(Offset(0f, -height * .1f))
+            up()
+        }
         compose.waitForIdle()
         assertTrue(scrolls.sum() < 0)
         assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
-    }
-    @Test fun crossingTheDividerKeepsTheGestureOnItsStartingSurface() {
-        show()
-        compose.onNodeWithTag("touchpad").performTouchInput { swipe(Offset(width*.6f,height*.5f),Offset(width*1.2f,height*.5f),300) }
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            swipe(Offset(width*.3f,height*.5f),Offset(width*.7f,height*.5f),300)
+        }
         compose.waitForIdle()
         assertTrue(moves.sumOf { it.x.toDouble() } > 0)
+        assertTrue(actions.isEmpty())
+    }
+    @Test fun formerScrollbarAreaNowMovesCursor() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            swipe(Offset(width*.85f,height*.4f),Offset(width*.85f,height*.7f),300)
+        }
+        compose.waitForIdle()
+        assertTrue(moves.sumOf { it.y.toDouble() } > 0)
         assertTrue(scrolls.isEmpty()); assertTrue(actions.isEmpty())
+    }
+    @Test fun horizontalDoubleTapDragDoesNotMoveOrClick() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            click(center)
+            advanceEventTime(100)
+            down(center)
+            moveBy(Offset(width * .25f, 0f))
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+        assertEquals(0f, scrolls.sum(), .001f)
+    }
+    @Test fun longPressStillWorks() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput { longClick(center) }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.LONG_PRESS), actions)
+        assertTrue(moves.isEmpty()); assertTrue(scrolls.isEmpty())
     }
     @Test fun singleAndDoubleTapsAreNotBothSent() {
         show()
@@ -65,7 +99,13 @@ class TouchpadUiTest {
     @Test fun disconnectedScreenDoesNotEmitInput() {
         show(false)
         compose.onNodeWithTag("touchpad").performTouchInput { swipe(Offset(width*.3f,height*.5f),Offset(width*.7f,height*.5f),300); click(center) }
-        compose.onNodeWithTag("scrollbar").performTouchInput { swipe(Offset(width*.5f,height*.65f),Offset(width*.5f,height*.35f),300) }
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            doubleClick(center)
+            advanceEventTime(100)
+            down(center)
+            moveBy(Offset(0f, -height * .25f))
+            up()
+        }
         compose.waitForIdle()
         assertTrue(moves.isEmpty()); assertTrue(scrolls.isEmpty()); assertTrue(actions.isEmpty())
     }
