@@ -48,7 +48,18 @@ class TouchpadUiTest {
             up()
         }
         compose.waitForIdle()
-        assertTrue(scrolls.sum() < 0)
+        assertTrue("Upward hold drag must scroll down the page", scrolls.sum() > 0)
+        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+        scrolls.clear()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            click(center)
+            advanceEventTime(100)
+            down(center)
+            moveBy(Offset(0f, height * .25f))
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue("Downward hold drag must scroll up the page", scrolls.sum() < 0)
         assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
         compose.onNodeWithTag("touchpad").performTouchInput {
             swipe(Offset(width*.3f,height*.5f),Offset(width*.7f,height*.5f),300)

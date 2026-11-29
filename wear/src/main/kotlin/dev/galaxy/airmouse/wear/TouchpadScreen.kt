@@ -122,7 +122,8 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float) -> Unit, o
                                     second.consume()
                                     scrolling = true
                                     val secondResult = trackContact(second, true, { contact = it },
-                                        { currentScroll(it.y / density) }, {})
+                                        // Upward finger movement scrolls toward the bottom of the page.
+                                        { currentScroll(-it.y / density) }, {})
                                     scrolling = false
                                     if (secondResult == ContactResult.TAP) currentAction(Kind.DOUBLE_CLICK)
                                 }
