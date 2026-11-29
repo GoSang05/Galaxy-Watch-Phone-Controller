@@ -77,6 +77,84 @@ class TouchpadUiTest {
         assertTrue(moves.sumOf { it.y.toDouble() } > 0)
         assertTrue(scrolls.isEmpty()); assertTrue(actions.isEmpty())
     }
+    @Test fun twoFingerHoldScrollsInBothDirectionsWithoutClicks() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0, Offset(width*.4f,height*.65f))
+            down(1, Offset(width*.6f,height*.65f))
+            advanceEventTime(700)
+            moveBy(0, Offset(0f,-height*.25f))
+            moveBy(1, Offset(0f,-height*.25f))
+            up(1); up(0)
+        }
+        compose.waitForIdle()
+        assertTrue("Two fingers moving upward scroll down the page",scrolls.sum()>0)
+        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+        scrolls.clear()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0, Offset(width*.4f,height*.35f))
+            down(1, Offset(width*.6f,height*.35f))
+            moveBy(0, Offset(0f,height*.25f))
+            moveBy(1, Offset(0f,height*.25f))
+            up(0); up(1)
+        }
+        compose.waitForIdle()
+        assertTrue("Two fingers moving downward scroll up the page",scrolls.sum()<0)
+        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+    }
+    @Test fun liftingOneFingerStopsScrollWithoutCursorTailOrClick() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0, Offset(width*.4f,height*.6f))
+            down(1, Offset(width*.6f,height*.6f))
+            moveBy(0, Offset(0f,-height*.2f))
+            moveBy(1, Offset(0f,-height*.2f))
+            up(1)
+        }
+        compose.waitForIdle()
+        val before = scrolls.sum()
+        assertTrue(before>0)
+        compose.onNodeWithTag("touchpad").performTouchInput { moveBy(0,Offset(40f,40f)); up(0) }
+        compose.waitForIdle()
+        assertEquals(before,scrolls.sum(),.001f)
+        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+        compose.onNodeWithTag("touchpad").performTouchInput { swipe(Offset(width*.3f,height*.5f),Offset(width*.7f,height*.5f),300) }
+        compose.waitForIdle()
+        assertTrue(moves.sumOf { it.x.toDouble() }>0)
+        assertTrue(actions.isEmpty())
+    }
+    @Test fun twoFingerStationaryHoldAndHorizontalDragDoNotClickOrMoveCursor() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0,Offset(width*.35f,height*.5f))
+            down(1,Offset(width*.55f,height*.5f))
+            advanceEventTime(800)
+            moveBy(0,Offset(width*.15f,0f))
+            moveBy(1,Offset(width*.15f,0f))
+            up(0); up(1)
+        }
+        compose.waitForIdle()
+        assertTrue(scrolls.isEmpty()); assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+    }
+    @Test fun addingSecondFingerDuringCursorDragSwitchesToScrollWithoutJump() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0,Offset(width*.3f,height*.6f))
+            moveBy(0,Offset(width*.2f,0f))
+        }
+        compose.waitForIdle()
+        val cursorEvents = moves.size
+        assertTrue(cursorEvents>0)
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(1,Offset(width*.65f,height*.6f))
+            moveBy(0,Offset(0f,-height*.2f))
+            moveBy(1,Offset(0f,-height*.2f))
+            up(0); up(1)
+        }
+        compose.waitForIdle()
+        assertEquals(cursorEvents,moves.size)
+        assertTrue(scrolls.sum()>0); assertTrue(actions.isEmpty())
+    }
     @Test fun horizontalDoubleTapDragDoesNotMoveOrClick() {
         show()
         compose.onNodeWithTag("touchpad").performTouchInput {
