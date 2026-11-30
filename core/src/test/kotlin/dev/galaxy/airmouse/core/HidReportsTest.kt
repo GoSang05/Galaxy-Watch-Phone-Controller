@@ -71,4 +71,16 @@ class HidReportsTest {
         val reset=encoder.reset(); assertArrayEquals(ByteArray(7),reset[0].bytes); assertArrayEquals(ByteArray(8),reset[1].bytes)
         assertTrue(encoder.encode(Packet(Kind.MOVE,1,x=Float.NaN)).isEmpty())
     }
+    @Test fun dragKeepsLeftButtonInEveryMotionReportUntilExplicitRelease() {
+        val encoder=HidReports()
+        assertEquals(1,encoder.encode(Packet(Kind.DRAG_START,1)).single().bytes[0].toInt())
+        for(y in listOf(-1f,-20f,-80f)) {
+            val report=encoder.encode(Packet(Kind.MOVE,1,y=y)).single()
+            assertEquals(1,report.bytes[0].toInt())
+            assertEquals(y.toInt(),ByteBuffer.wrap(report.bytes,3,2).order(ByteOrder.LITTLE_ENDIAN).short.toInt())
+        }
+        assertEquals(1,encoder.current(1)!![0].toInt()) // Stationary hold stays pressed.
+        assertEquals(0,encoder.encode(Packet(Kind.DRAG_END,1)).first().bytes[0].toInt())
+        assertEquals(0,encoder.encode(Packet(Kind.MOVE,1,x=1f)).single().bytes[0].toInt())
+    }
 }

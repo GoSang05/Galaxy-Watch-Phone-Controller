@@ -62,6 +62,7 @@ class HidMouseService : Service(),BluetoothProfile.ServiceListener {
     private var connectionState=BluetoothProfile.STATE_DISCONNECTED
     private var stopping=false
     private val encoder=HidReports()
+    private val dragTimeout=Runnable { release() }
     private var doubleClickWake: PowerManager.WakeLock?=null
     private val doubleClick=HidDoubleClick(
         { delay,task -> handler.postDelayed({task()},delay) },
@@ -191,6 +192,10 @@ class HidMouseService : Service(),BluetoothProfile.ServiceListener {
         return try {
             var accepted=true
             for(report in encoder.encode(packet)) if(!transmitReport(report)) accepted=false
+            if(accepted && packet.kind==Kind.DRAG_START) {
+                handler.removeCallbacks(dragTimeout)
+                handler.postDelayed(dragTimeout,30_000)
+            }
             if(!accepted) { release(); HidBridge.state.value=HidBridge.state.value.copy(error="Bluetooth 입력 전송 실패") }
             accepted
         } catch(_: SecurityException) { fail("Bluetooth 권한이 해제되었습니다"); false }
@@ -202,6 +207,7 @@ class HidMouseService : Service(),BluetoothProfile.ServiceListener {
         catch(_: SecurityException) { fail("Bluetooth 권한이 해제되었습니다"); false }
     }
     fun release() {
+        handler.removeCallbacks(dragTimeout)
         doubleClick.cancel()
         val reports=encoder.reset()
         val device=host ?: return

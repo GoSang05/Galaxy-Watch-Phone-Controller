@@ -6,7 +6,6 @@ import android.os.SystemClock
 import dev.galaxy.airmouse.core.*
 import dev.galaxy.airmouse.link.WearLink
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.security.SecureRandom
 
@@ -18,7 +17,7 @@ class WatchController(private val context: Context) {
     private val lifetime = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val battery = context.getSystemService(BatteryManager::class.java)
     private val random = SecureRandom()
-    private val motion = TouchpadBuffer()
+    private val motion = TouchpadOutput()
     private var connection: CoroutineScope? = null
     private var link: WearLink? = null
     private var session = random.nextLong()
@@ -31,9 +30,6 @@ class WatchController(private val context: Context) {
     private var lastStatus = 0L
     private var lastHello = 0L
     private var lastBattery = 0L
-    private var sending = false
-    private data class Command(val kind: Kind, val session: Long)
-    private var commands = Channel<Command>(16)
     private var expectedAck = -1L
     private var acknowledgement: CompletableDeferred<Boolean>? = null
     private fun now() = SystemClock.elapsedRealtimeNanos()
@@ -49,12 +45,11 @@ class WatchController(private val context: Context) {
     fun resume() {
         if (link != null) return
         freshSession("휴대전화 연결 대기")
-        bestRtt = Long.MAX_VALUE; selectedNode = null; sending = false
+        bestRtt = Long.MAX_VALUE; selectedNode = null
         val owner = CoroutineScope(SupervisorJob(lifetime.coroutineContext[Job]) + Dispatchers.Main.immediate)
         connection = owner
         val endpoint = WearLink(context, "airmouse_phone_v1", ::receive)
         link = endpoint; endpoint.start()
-        commands = Channel(16)
         owner.launch {
             while (isActive) {
                 val t = now()
@@ -74,35 +69,38 @@ class WatchController(private val context: Context) {
                     val hello = Packet(Kind.HELLO, session, time = t, flags = Packet.ACTIVE, battery = state.value.battery)
                     owner.launch { endpoint.send(node, hello) }
                 }
-                val frame = motion.drain()
-                if (state.value.ready && !sending && node != null && frame.isNotEmpty()) {
-                    sending = true
-                    val packets = frame.map { Packet(it.kind, session, ++movementSequence, t + offset, x = it.x, y = it.y, flags = Packet.ACTIVE) }
-                    owner.launch {
-                        try { for (packet in packets) endpoint.send(node, packet) }
-                        finally { sending = false }
-                    }
-                }
                 if (node == null && info.error != null) state.value = state.value.copy(message = "휴대전화 연결을 확인하세요")
-                delay(20)
+                delay(50)
             }
         }
         owner.launch {
-            for (request in commands) {
-                if (!state.value.ready || request.session != session) continue
+            // A single writer owns motion and button transitions. Never drain and
+            // discard new input merely because the previous send is still busy.
+            while (isActive) {
+                if (!state.value.ready || endpoint.state.value.node==null) { delay(10); continue }
                 val node = endpoint.state.value.node ?: continue
+                val requestSession=session
+                val request=motion.next()
+                for(frame in request.motion) {
+                    if(requestSession!=session) break
+                    endpoint.send(node,Packet(frame.kind,requestSession,++movementSequence,now()+offset,x=frame.x,y=frame.y,flags=Packet.ACTIVE))
+                }
+                if(requestSession!=session || !state.value.ready) continue
+                val kind=request.action
+                if(kind==null) { delay(10); continue }
                 val sequence = ++commandSequence
                 expectedAck = sequence
                 val completion = CompletableDeferred<Boolean>()
                 acknowledgement = completion
                 var delivered = false
                 for (attempt in 0..3) {
-                    if (request.session != session) break
-                    endpoint.send(node, Packet(request.kind, request.session, sequence, now() + offset, flags = Packet.ACTIVE))
-                    if (withTimeoutOrNull(180) { completion.await() } != null) { delivered = true; break }
+                    if (requestSession != session) break
+                    endpoint.send(node, Packet(kind, requestSession, sequence, now() + offset, flags = Packet.ACTIVE))
+                    val result=withTimeoutOrNull(180) { completion.await() }
+                    if (result != null) { delivered = result; break }
                 }
                 acknowledgement = null
-                if (!delivered && request.session == session) freshSession("연결 복구 중")
+                if (!delivered && requestSession == session) freshSession("연결 복구 중")
             }
         }
     }
@@ -132,16 +130,15 @@ class WatchController(private val context: Context) {
     fun scroll(dx: Float, dy: Float) { if (state.value.ready) motion.scroll(dx,dy) }
     fun zoom(logScale: Float) { if(state.value.ready) motion.zoom(logScale) }
     fun action(kind: Kind) {
-        if (!state.value.ready || kind !in setOf(Kind.CLICK, Kind.DOUBLE_CLICK, Kind.LONG_PRESS,Kind.RECENTS,Kind.HOME,Kind.BACK,Kind.NEXT_TARGET)) return
-        if(kind in setOf(Kind.RECENTS,Kind.BACK,Kind.HOME)) motion.clear()
-        if (!commands.trySend(Command(kind, session)).isSuccess) freshSession("연결 복구 중")
+        if (!state.value.ready || kind !in setOf(Kind.CLICK, Kind.DOUBLE_CLICK, Kind.LONG_PRESS,Kind.DRAG_START,Kind.DRAG_END,Kind.RECENTS,Kind.HOME,Kind.BACK,Kind.NEXT_TARGET)) return
+        if (!motion.action(kind)) freshSession("연결 복구 중")
     }
     fun pause() {
         val endpoint = link
         val node = endpoint?.state?.value?.node
         val stop = Packet(Kind.STOP, session, ++commandSequence, now() + offset)
         state.value = state.value.copy(ready = false)
-        motion.clear(); connection?.cancel(); connection = null; commands.close(); link = null
+        motion.clear(); connection?.cancel(); connection = null; link = null
         lifetime.launch { try { if (node != null) endpoint.send(node, stop) } finally { endpoint?.close() } }
     }
     fun destroy() { connection?.cancel(); link?.close(); lifetime.cancel() }

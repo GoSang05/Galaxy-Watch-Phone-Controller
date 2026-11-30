@@ -1,17 +1,25 @@
 package dev.galaxy.airmouse.wear
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import android.view.WindowManager
 import androidx.wear.compose.material3.MaterialTheme
 import dev.galaxy.airmouse.core.Kind
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Before
 
 /** Pure screen tests: input callbacks are recorded, never sent to the user's phone. */
 class TouchpadUiTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @Before fun keepDisplayOnDuringGestureTests() {
+        compose.runOnUiThread { compose.activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
     private val moves = mutableListOf<Offset>()
     private val scrolls = mutableListOf<Float>()
     private val pans = mutableListOf<Offset>()
@@ -38,7 +46,7 @@ class TouchpadUiTest {
         assertTrue(moves.sumOf { it.x.toDouble() } > 0)
         assertTrue(scrolls.isEmpty()); assertTrue(actions.isEmpty())
     }
-    @Test fun doubleTapHoldDragOnlyScrollsAndReleaseRestoresMovement() {
+    @Test fun doubleTapHoldDragsWithButtonHeldAndReleaseRestoresMovement() {
         show()
         compose.onNodeWithTag("touchpad").performTouchInput {
             click(center)
@@ -52,9 +60,9 @@ class TouchpadUiTest {
             up()
         }
         compose.waitForIdle()
-        assertTrue("Upward hold drag must scroll down the page", scrolls.sum() > 0)
-        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
-        scrolls.clear()
+        assertTrue("Upward drag must move the held pointer upward", moves.sumOf { it.y.toDouble() } < 0)
+        assertTrue(scrolls.isEmpty()); assertEquals(listOf(Kind.DRAG_START,Kind.DRAG_END),actions)
+        moves.clear(); actions.clear()
         compose.onNodeWithTag("touchpad").performTouchInput {
             click(center)
             advanceEventTime(100)
@@ -63,8 +71,9 @@ class TouchpadUiTest {
             up()
         }
         compose.waitForIdle()
-        assertTrue("Downward hold drag must scroll up the page", scrolls.sum() < 0)
-        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+        assertTrue(moves.sumOf { it.y.toDouble() }>0)
+        assertTrue(scrolls.isEmpty()); assertEquals(listOf(Kind.DRAG_START,Kind.DRAG_END),actions)
+        actions.clear()
         compose.onNodeWithTag("touchpad").performTouchInput {
             swipe(Offset(width*.3f,height*.5f),Offset(width*.7f,height*.5f),300)
         }
@@ -161,7 +170,7 @@ class TouchpadUiTest {
         assertEquals(cursorEvents,moves.size)
         assertTrue(scrolls.sum()>0); assertTrue(actions.isEmpty())
     }
-    @Test fun horizontalDoubleTapDragDoesNotMoveOrClick() {
+    @Test fun horizontalDoubleTapDragMovesWithButtonAndNeverScrollsOrClicks() {
         show()
         compose.onNodeWithTag("touchpad").performTouchInput {
             click(center)
@@ -171,9 +180,61 @@ class TouchpadUiTest {
             up()
         }
         compose.waitForIdle()
-        assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
-        assertEquals(0f, scrolls.sum(), .001f)
-        assertTrue(pans.sumOf { it.x.toDouble() }<0)
+        assertTrue(moves.sumOf { it.x.toDouble() }>0)
+        assertEquals(listOf(Kind.DRAG_START,Kind.DRAG_END),actions)
+        assertTrue(pans.isEmpty())
+    }
+    @Test fun addingSecondFingerToButtonDragReleasesBeforeScrolling() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            click(center); advanceEventTime(100); down(0,center)
+            moveBy(0,Offset(0f,-height*.12f))
+            down(1,Offset(width*.7f,height*.38f))
+            updatePointerBy(0,Offset(0f,-height*.15f))
+            updatePointerBy(1,Offset(0f,-height*.15f)); move()
+            up(0); up(1)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.DRAG_START,Kind.DRAG_END),actions)
+        assertTrue(scrolls.sum()>0)
+    }
+    @Test fun stationarySecondHoldKeepsButtonDownUntilFingerUp() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            click(center); advanceEventTime(100); down(center)
+            advanceEventTime(600); moveBy(Offset.Zero)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.DRAG_START),actions)
+        assertTrue(moves.isEmpty()); assertTrue(scrolls.isEmpty())
+        compose.onNodeWithTag("touchpad").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.DRAG_START,Kind.DRAG_END),actions)
+    }
+    @Test fun disablingPadWhileHoldingAlwaysReleasesButton() {
+        var ready by androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme { TouchpadScreen(WatchState(ready=ready),{x,y,_ -> moves.add(Offset(x,y))},{_,_ ->},{actions.add(it)}) }
+        }
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            click(center); advanceEventTime(100); down(center)
+            moveBy(Offset(0f,-height*.15f))
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.DRAG_START),actions)
+        compose.runOnIdle { ready=false }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.DRAG_START,Kind.DRAG_END),actions)
+        compose.onNodeWithTag("touchpad").performTouchInput { up() }
+    }
+    @Test fun smallInteriorMotionRespondsBeforeTraditionalTouchSlop() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(center); moveBy(Offset(width*.02f,0f)); up()
+        }
+        compose.waitForIdle()
+        assertTrue(moves.sumOf { it.x.toDouble() }>0)
+        assertTrue(actions.isEmpty()); assertTrue(pans.isEmpty())
     }
     @Test fun longPressStillWorks() {
         show()

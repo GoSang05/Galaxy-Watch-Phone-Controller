@@ -29,7 +29,7 @@ import kotlin.math.sqrt
 
 private enum class ContactResult { TAP, DRAG, TWO_FINGERS, RIGHT_EDGE, BOTTOM_EDGE, CANCELLED }
 
-/** One contact owns its mode until release; a second-tap drag scrolls instead of moving. */
+/** Ordinary movement has a small threshold; edge navigation retains its larger slop. */
 private suspend fun AwaitPointerEventScope.trackContact(
     down: PointerInputChange,
     scroll: Boolean,
@@ -37,6 +37,7 @@ private suspend fun AwaitPointerEventScope.trackContact(
     onDelta: (Offset, Long) -> Unit,
     onLongPress: () -> Unit,
     edge: ContactResult? = null,
+    motionSlop: Float = viewConfiguration.touchSlop,
 ): ContactResult {
     var result = ContactResult.CANCELLED
     onContact(down.position)
@@ -54,11 +55,12 @@ private suspend fun AwaitPointerEventScope.trackContact(
             }
             val total = change.position - down.position
             onContact(change.position)
-            if (total.getDistance() > viewConfiguration.touchSlop) {
+            val slop = if (edge != null) viewConfiguration.touchSlop else motionSlop
+            if (total.getDistance() > slop) {
                 change.consume()
                 if(edge==ContactResult.RIGHT_EDGE && -total.x>abs(total.y)*1.2f) { result=edge; break }
                 if(edge==ContactResult.BOTTOM_EDGE && -total.y>abs(total.x)*1.2f) { result=edge; break }
-                onDelta(total * (1f - viewConfiguration.touchSlop / total.getDistance()), (change.uptimeMillis-down.uptimeMillis).coerceAtLeast(1))
+                onDelta(total * (1f - slop / total.getDistance()), (change.uptimeMillis-down.uptimeMillis).coerceAtLeast(1))
                 result = ContactResult.DRAG
                 break
             }
@@ -88,6 +90,43 @@ private suspend fun AwaitPointerEventScope.trackContact(
     }
     onContact(null)
     return result
+}
+
+/** Tap, then hold/move: a real held left button, including while stationary.
+ * A short second tap remains DOUBLE_CLICK. Always release on cancellation or mode change.
+ */
+private suspend fun AwaitPointerEventScope.trackButtonDrag(
+    down: PointerInputChange, slop: Float,
+    onContact: (Offset?) -> Unit, onDelta: (Offset, Long) -> Unit, onAction: (Kind) -> Unit,
+): ContactResult {
+    var held = false
+    var moved = false
+    fun press() { if (!held) { held = true; onAction(Kind.DRAG_START) } }
+    onContact(down.position)
+    try {
+        while (true) {
+            val elapsed = currentEvent.changes.maxOf { it.uptimeMillis } - down.uptimeMillis
+            val event = withTimeoutOrNull(if (held) Long.MAX_VALUE else (150L-elapsed).coerceAtLeast(1)) { awaitPointerEvent() }
+            if (event == null) { press(); continue }
+            if (event.changes.any { it.isConsumed }) return ContactResult.CANCELLED
+            if (event.changes.count { it.pressed } >= 2) return ContactResult.TWO_FINGERS
+            val change = event.changes.firstOrNull { it.id == down.id } ?: return ContactResult.CANCELLED
+            change.consume()
+            if (!change.pressed) return if (held) ContactResult.DRAG else ContactResult.TAP
+            onContact(change.position)
+            val total = change.position-down.position
+            if (!held && (change.uptimeMillis-down.uptimeMillis>=150L || total.getDistance()>slop)) press()
+            if (!moved && total.getDistance()>slop) {
+                moved = true
+                onDelta(total*(1f-slop/total.getDistance()), (change.uptimeMillis-down.uptimeMillis).coerceAtLeast(1))
+            } else if (moved) {
+                onDelta(change.positionChange(), (change.uptimeMillis-change.previousUptimeMillis).coerceAtLeast(1))
+            }
+        }
+    } finally {
+        if (held) onAction(Kind.DRAG_END)
+        onContact(null)
+    }
 }
 
 /** Lock pan/pinch to the original pair; drain remaining contacts before a new gesture. */
@@ -204,13 +243,14 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
     val currentZoom by rememberUpdatedState(onZoom)
     var contact by remember { mutableStateOf<Offset?>(null) }
     var scrolling by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("touch-surface")) {
         Box(
             Modifier.fillMaxSize()
                 .background(if (state.ready) Color(0xFF102334) else Color(0xFF10151D))
                 .testTag("touchpad")
                 .semantics {
-                    contentDescription = "터치패드. 두 손가락 이동은 스크롤, 벌리거나 모으면 확대 축소. 오른쪽 가장자리에서 왼쪽으로 밀면 뒤로. 아래 가장자리에서 위로 밀고 멈추면 최근 앱"
+                    contentDescription = "터치패드. 더블탭 후 누른 채 이동은 드래그. 두 손가락 이동은 스크롤, 벌리거나 모으면 확대 축소. 오른쪽 가장자리에서 왼쪽으로 밀면 뒤로. 아래 가장자리에서 위로 밀고 멈추면 최근 앱"
                     if (!state.ready) disabled()
                     onClick("클릭") { if (state.ready) currentAction(Kind.CLICK); state.ready }
                     onLongClick("길게 누르기") { if (state.ready) currentAction(Kind.LONG_PRESS); state.ready }
@@ -223,7 +263,7 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
                             first.consume()
                             var result = trackContact(first, false, { contact = it },
                                 { delta, dt -> currentMove(delta.x / density, delta.y / density, dt) },
-                                { currentAction(Kind.LONG_PRESS) },edgeAt(first.position,size.width.toFloat(),size.height.toFloat(),density))
+                                { currentAction(Kind.LONG_PRESS) },edgeAt(first.position,size.width.toFloat(),size.height.toFloat(),density),2f*density)
                             if(result==ContactResult.RIGHT_EDGE || result==ContactResult.BOTTOM_EDGE) {
                                 result=trackEdge(first,result,density,{contact=it},currentAction)
                             }
@@ -243,11 +283,11 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
                                     currentAction(Kind.CLICK)
                                 } else {
                                     second.consume()
-                                    scrolling = true
-                                    val secondResult = trackContact(second, true, { contact = it },
-                                        // Upward finger movement scrolls toward the bottom of the page.
-                                        { delta, _ -> currentScroll(-delta.x / density,-delta.y / density) }, {})
+                                    val secondResult = trackButtonDrag(second,2f*density,{ contact=it },
+                                        { delta,dt -> currentMove(delta.x/density,delta.y/density,dt) },
+                                        { kind -> dragging=kind==Kind.DRAG_START; currentAction(kind) })
                                     if (secondResult == ContactResult.TWO_FINGERS) {
+                                        scrolling = true
                                         trackTwoFingers({ contact = it }, { currentScroll(-it.x / density,-it.y / density) }, currentZoom)
                                     }
                                     scrolling = false
@@ -255,7 +295,7 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
                                 }
                             }
                         }
-                    } finally { contact = null; scrolling = false }
+                    } finally { contact = null; scrolling = false; dragging = false }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -266,8 +306,8 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
                 contact?.let { drawCircle((if (scrolling) Color(0xFF80E6BD) else Color(0xFF80D8FF)).copy(alpha = .3f), 15.dp.toPx(), it) }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 18.dp)) {
-                Text(if (scrolling) "스크롤" else "터치패드", color = Color(0xFFE0F3FF), fontSize = 19.sp)
-                Text(if (state.ready) "이동 · 탭 클릭\n두 손가락 이동 / 핀치 확대" else "휴대전화 연결 대기\n접근성 서비스를 켜세요", color = Color(0xFFABC3D6), fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text(if (dragging) "드래그" else if (scrolling) "스크롤" else "터치패드", color = Color(0xFFE0F3FF), fontSize = 19.sp)
+                Text(if (state.ready) "이동 · 탭 클릭\n더블탭 홀드: 잡고 이동\n두 손가락: 스크롤 / 확대" else "휴대전화 연결 대기\n접근성 서비스를 켜세요", color = Color(0xFFABC3D6), fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
         Text("${if (state.ready) "●" else "○"} ${state.message}",
