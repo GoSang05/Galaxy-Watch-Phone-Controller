@@ -8,6 +8,8 @@ import android.view.accessibility.AccessibilityEvent
 import dev.galaxy.airmouse.core.*
 import dev.galaxy.airmouse.link.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 
 class AirMouseService : AccessibilityService() {
@@ -25,6 +27,7 @@ class AirMouseService : AccessibilityService() {
     private var session=0L; private var lastHello=0L
     private var source: String?=null
     private var remoteActive=false; private var armed=false
+    private var hidActive=false
     private val retiredSessions=linkedSetOf<Long>()
     private var pendingAck: Long?=null
     private var lastAck: Pair<Long,Boolean>?=null
@@ -38,6 +41,11 @@ class AirMouseService : AccessibilityService() {
         gestures=GestureEngine(this) { message -> ServiceBridge.state.value=ServiceBridge.state.value.copy(error=message) }
         ServiceBridge.state.value=ServiceStatus(running=true)
         configureNetwork(force=true)
+        scope.launch {
+            HidBridge.state.map { it.running }.distinctUntilChanged().collect { active ->
+                if(active!=hidActive) { retireSession(); stopInput(); hidActive=active }
+            }
+        }
         scope.launch {
             while(isActive) {
                 if(network.receiver && !receiverAvailable()) stopInput()
@@ -56,7 +64,7 @@ class AirMouseService : AccessibilityService() {
                         if(gestures.action(Kind.SCROLL,overlay.bounds.x,overlay.bounds.y,scrollX.coerceIn(-360f,360f),scrollY.coerceIn(-360f,360f))) { scrollX=0f; scrollY=0f }
                     }
                 }
-                if(remoteActive && client==null) { overlay.dragging=gestures.dragging; overlay.redraw() }
+                if(remoteActive && client==null && !hidActive) { overlay.dragging=gestures.dragging; overlay.redraw() }
                 delay(50)
             }
         }
@@ -65,8 +73,8 @@ class AirMouseService : AccessibilityService() {
     private fun unlocked() = !getSystemService(KeyguardManager::class.java).isKeyguardLocked && getSystemService(PowerManager::class.java).isInteractive
     // A registered remote target may be controlled while the relay phone's screen is off.
     // The receiving Android device independently enforces its own unlock/consent state.
-    private fun wearAvailable()=settings.state.value.enabled && !network.receiver && (network.selected.isNotEmpty() || unlocked())
-    private fun receiverAvailable()=settings.state.value.enabled && network.receiver && unlocked()
+    private fun wearAvailable()=settings.state.value.enabled && !network.receiver && (hidActive || network.selected.isNotEmpty() || unlocked())
+    private fun receiverAvailable()=settings.state.value.enabled && network.receiver && !hidActive && unlocked()
 
     private fun configureNetwork(force: Boolean=false) {
         remotes.refresh()
@@ -133,12 +141,13 @@ class AirMouseService : AccessibilityService() {
         }
         remoteActive=true
         val sender=client
-        if(sender!=null) {
+        if(hidActive) {
             overlay.hide()
-            val s=settings.state.value
-            val forwarded=if(p.kind==Kind.MOVE) p.copy(
-                x=(if(s.swapAxes) p.y else p.x)*s.speed*(if(s.invertX) -1 else 1),
-                y=(if(s.swapAxes) p.x else p.y)*s.speed*(if(s.invertY) -1 else 1)) else p
+            val accepted=HidBridge.send(transformMove(p))
+            if(!p.kind.isMotion) { lastAck=p.sequence to accepted; status(node,p,true,!accepted) }
+        } else if(sender!=null) {
+            overlay.hide()
+            val forwarded=transformMove(p)
             if(p.kind.isMotion) sender.send(forwarded)
             else {
                 pendingAck=p.sequence
@@ -153,6 +162,13 @@ class AirMouseService : AccessibilityService() {
             if(!p.kind.isMotion) { lastAck=p.sequence to accepted; status(node,p,true,!accepted) }
         }
         ServiceBridge.state.value=ServiceBridge.state.value.copy(active=true,dragging=gestures.dragging,latencyMs=((t-p.time)/1_000_000).coerceAtLeast(0))
+    }
+
+    private fun transformMove(p: Packet): Packet {
+        val s=settings.state.value
+        return if(p.kind==Kind.MOVE) p.copy(
+            x=(if(s.swapAxes) p.y else p.x)*s.speed*(if(s.invertX) -1 else 1),
+            y=(if(s.swapAxes) p.x else p.y)*s.speed*(if(s.invertY) -1 else 1)) else p
     }
 
     /** Runs on Main for both local watch input and authenticated tablet input. */
@@ -190,11 +206,12 @@ class AirMouseService : AccessibilityService() {
     }
 
     private fun status(node: String,p: Packet,ack: Boolean,rejected: Boolean=false) {
-        val targetIndex=network.targets.indexOfFirst { it.id==network.selected }+1
+        val targetIndex=if(hidActive) -1 else network.targets.indexOfFirst { it.id==network.selected }+1
         val reply=Packet(Kind.STATUS,p.session,p.sequence,now(),p.time,x=targetIndex.toFloat(),y=(network.targets.size+1).toFloat(),
             flags=(if(wearAvailable()) Packet.READY else 0) or (if(gestures.dragging) Packet.DRAGGING else 0) or
                 (if(ack) Packet.ACK else 0) or (if(rejected) Packet.REJECTED else 0) or
-                (if(p.session in retiredSessions) Packet.REARM else 0) or (if(client!=null && client?.state?.value?.ready!=true) Packet.TARGET_OFFLINE else 0))
+                (if(p.session in retiredSessions) Packet.REARM else 0) or
+                (if((hidActive && !HidBridge.state.value.connected) || (!hidActive && client!=null && client?.state?.value?.ready!=true)) Packet.TARGET_OFFLINE else 0))
         val endpoint=link
         scope.launch { endpoint?.send(node,reply) }
     }
@@ -203,6 +220,7 @@ class AirMouseService : AccessibilityService() {
         if(!settings.state.value.enabled) { client?.send(Packet(Kind.STOP,0)); retireSession(); stopInput() }
     }
     private fun stopInput() {
+        if(remoteActive) HidBridge.release()
         remoteActive=false; scrollX=0f; scrollY=0f; zoom=0f
         if(::gestures.isInitialized) gestures.release()
         if(::overlay.isInitialized) overlay.hide()
@@ -213,7 +231,7 @@ class AirMouseService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?)=Unit
     override fun onInterrupt() { client?.send(Packet(Kind.STOP,0)); stopInput(); gate.reset() }
     override fun onDestroy() {
-        stopInput(); link?.close(); client?.close(); server?.close(); scope.cancel(); gate.reset()
+        stopInput(); HidBridge.stop(this); link?.close(); client?.close(); server?.close(); scope.cancel(); gate.reset()
         NetworkBridge.state.value=LanState(); ServiceBridge.service=null; ServiceBridge.state.value=ServiceStatus(); super.onDestroy()
     }
 }

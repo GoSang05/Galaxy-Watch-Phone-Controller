@@ -18,6 +18,7 @@ import java.net.Inet4Address
 internal fun RemoteDevicesCard(store: RemoteStore,onChanged: ()->Unit) {
     val s by store.state.collectAsState()
     val status by NetworkBridge.state.collectAsState()
+    val hid by HidBridge.state.collectAsState()
     val context=LocalContext.current
     var name by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -26,11 +27,11 @@ internal fun RemoteDevicesCard(store: RemoteStore,onChanged: ()->Unit) {
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.inetAddresses.toList() }
             .filterIsInstance<Inet4Address>().filter { it.isSiteLocalAddress }.mapNotNull { it.hostAddress }.distinct()
     }.getOrDefault(emptyList()) }
-    fun update(next: RemoteSettings) { store.update(next); onChanged() }
+    fun update(next: RemoteSettings) { HidBridge.stop(context); store.update(next); onChanged() }
     Card(shape=RoundedCornerShape(26.dp),modifier=Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text("연결 기기",style=MaterialTheme.typography.titleLarge)
-            Text("${if(s.receiver) "갤럭시탭 수신 모드" else s.targets.firstOrNull { it.id==s.selected }?.name ?: "이 휴대전화"} · ${status.message}")
+            Text(if(hid.running) "Bluetooth 마우스 · ${hid.message}" else "${if(s.receiver) "갤럭시탭 수신 모드" else s.targets.firstOrNull { it.id==s.selected }?.name ?: "이 휴대전화"} · ${status.message}")
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 Text("이 기기를 수신기로 사용",Modifier.weight(1f)); Switch(s.receiver,{update(s.copy(receiver=it,selected="")); showKey=false})
             }
@@ -49,7 +50,7 @@ internal fun RemoteDevicesCard(store: RemoteStore,onChanged: ()->Unit) {
                 }
             } else {
                 Text("같은 Wi-Fi의 Windows 수신 앱·갤럭시탭에서 연결키를 복사해 등록하고 아래에서 조작할 기기를 선택하세요.")
-                FilterChip(s.selected.isEmpty(),{update(s.copy(selected=""))},label={Text("이 휴대전화")})
+                FilterChip(s.selected.isEmpty() && !hid.running,{update(s.copy(selected=""))},label={Text("이 휴대전화")})
                 s.targets.forEach { target ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         FilterChip(s.selected==target.id,{update(s.copy(selected=target.id))},label={Text(target.name)})

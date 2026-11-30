@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         (status.error ?: link.error)?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+                        HidControlCard(remotes)
                         RemoteDevicesCard(remotes) { ServiceBridge.service?.refreshSettings() }
                         SettingsCard("움직임") {
                             ValueSlider("커서 속도",s.speed,.25f..3f,"%.2f×".format(s.speed)) { update(s.copy(speed=it)) }
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
                             SettingSwitch("상하 방향 반전",s.invertY) { update(s.copy(invertY=it)) }
                             SettingSwitch("X / Y축 교환",s.swapAxes) { update(s.copy(swapAxes=it)) }
                         }
-                        SettingsCard("커서 모양") {
+                        SettingsCard("가상 커서 모양 · 폰/탭 수신 모드") {
                             ValueSlider("크기",s.cursorSize,16f..48f,"${s.cursorSize.toInt()} dp") { update(s.copy(cursorSize=it)) }
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 listOf("화살표","원형","십자선").forEachIndexed { index,label -> FilterChip(selected=s.shape==index,onClick={update(s.copy(shape=index))},label={Text(label)}) }
@@ -66,17 +67,17 @@ class MainActivity : ComponentActivity() {
                         }
                         SettingsCard("시작하기") {
                             Text("1  휴대전화와 워치에 각각 APK를 설치합니다.\n2  Galaxy Wearable에서 두 기기를 페어링합니다.\n3  위의 접근성 설정에서 Air Mouse를 켭니다.\n4  워치 앱을 열면 바로 터치패드가 나타납니다.")
-                            Text("화면 전체: 손가락 이동·탭 클릭\n두 손가락 이동: 가로·세로 스크롤\n두 손가락 벌리기·모으기: 확대·축소\n더블탭 홀드 후 이동: 스크롤\n세 손가락 위로 밀기: 최근 앱\n조작할 기기는 위의 연결 기기에서 선택합니다.\n천천히 이동하면 정밀하게, 빠르게 이동하면 더 멀리 움직입니다.\n워치 앱을 벗어나면 입력이 중지됩니다.")
+                            Text("화면 전체: 손가락 이동·탭 클릭\n두 손가락 이동: 가로·세로 스크롤\n두 손가락 벌리기·모으기: 확대·축소\n더블탭 홀드 후 이동: 스크롤\n오른쪽 끝 → 왼쪽 밀기: 뒤로\n아래 끝 → 위로 밀고 잠깐 멈춤: 최근 앱\n천천히 이동하면 정밀하게, 빠르게 이동하면 더 멀리 움직입니다.\n워치 앱을 벗어나면 입력이 중지됩니다.")
                             Text("접근성 제스처를 이용하므로 실제 마우스 포인터·호버·우클릭은 지원하지 않습니다. 잠금 화면에서는 동작하지 않습니다.",style=MaterialTheme.typography.bodySmall)
                         }
-                        Text("개인정보 보호 · 화면 내용이나 입력 내역을 읽거나 저장하지 않습니다. 워치 입력은 Data Layer로, 등록한 PC·탭에는 연결키로 인증·암호화한 로컬 Wi-Fi로 전달합니다.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("개인정보 보호 · 화면 내용이나 입력 내역을 읽거나 저장하지 않습니다. 워치는 Data Layer로 연결합니다. Bluetooth 모드는 사용자가 페어링한 노트북에 마우스 입력을 보내고, 수신 앱 모드는 등록한 기기에 인증·암호화한 로컬 Wi-Fi로 전달합니다.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if(showConsent) AlertDialog(onDismissRequest={showConsent=false},title={Text("접근성 권한 안내")},text={Text("Air Mouse는 다른 앱 위에 커서를 표시하고, 워치에서 요청한 탭·길게 누르기·드래그·스크롤을 실행합니다. 화면 내용이나 입력 내역을 읽거나 저장하지 않습니다. Android 설정에서 직접 동의하고 활성화해야 하며 언제든 해제할 수 있습니다.")},confirmButton={TextButton(onClick={showConsent=false; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("설정으로 이동")}},dismissButton={TextButton(onClick={showConsent=false}){Text("취소")}})
                 }
             }
         }
     }
-    override fun onResume() { super.onResume(); if(::store.isInitialized) store.refresh(); if(::remotes.isInitialized) remotes.refresh() }
+    override fun onResume() { super.onResume(); if(::store.isInitialized) store.refresh(); if(::remotes.isInitialized) remotes.refresh(); HidBridge.refresh(this) }
     override fun onDestroy() { discovery?.close(); super.onDestroy() }
 }
 

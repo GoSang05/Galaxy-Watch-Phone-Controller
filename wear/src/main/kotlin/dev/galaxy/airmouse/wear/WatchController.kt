@@ -124,7 +124,7 @@ class WatchController(private val context: Context) {
         val ready = packet.flags and Packet.READY != 0
         if (ready && packet.flags and Packet.REARM != 0) { freshSession("연결 복구 중"); return }
         if (!ready) motion.clear()
-        val target=if(packet.x<1) "휴대전화" else "기기 ${packet.x.toInt()+1}"
+        val target=if(packet.x<0) "Bluetooth" else if(packet.x<1) "휴대전화" else "기기 ${packet.x.toInt()+1}"
         state.value = state.value.copy(ready = ready, rtt = rtt / 1_000_000, message = if (ready) "$target · ${if(packet.flags and Packet.TARGET_OFFLINE!=0) "연결 대기" else "연결됨"}" else "휴대전화 접근성·잠금 확인")
     }
 
@@ -133,6 +133,7 @@ class WatchController(private val context: Context) {
     fun zoom(logScale: Float) { if(state.value.ready) motion.zoom(logScale) }
     fun action(kind: Kind) {
         if (!state.value.ready || kind !in setOf(Kind.CLICK, Kind.DOUBLE_CLICK, Kind.LONG_PRESS,Kind.RECENTS,Kind.HOME,Kind.BACK,Kind.NEXT_TARGET)) return
+        if(kind in setOf(Kind.RECENTS,Kind.BACK,Kind.HOME)) motion.clear()
         if (!commands.trySend(Command(kind, session)).isSuccess) freshSession("연결 복구 중")
     }
     fun pause() {

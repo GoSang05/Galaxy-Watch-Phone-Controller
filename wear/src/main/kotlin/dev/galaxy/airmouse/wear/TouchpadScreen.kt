@@ -25,8 +25,9 @@ import androidx.wear.compose.material3.Text
 import dev.galaxy.airmouse.core.Kind
 import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.sqrt
 
-private enum class ContactResult { TAP, DRAG, TWO_FINGERS, CANCELLED }
+private enum class ContactResult { TAP, DRAG, TWO_FINGERS, RIGHT_EDGE, BOTTOM_EDGE, CANCELLED }
 
 /** One contact owns its mode until release; a second-tap drag scrolls instead of moving. */
 private suspend fun AwaitPointerEventScope.trackContact(
@@ -35,6 +36,7 @@ private suspend fun AwaitPointerEventScope.trackContact(
     onContact: (Offset?) -> Unit,
     onDelta: (Offset, Long) -> Unit,
     onLongPress: () -> Unit,
+    edge: ContactResult? = null,
 ): ContactResult {
     var result = ContactResult.CANCELLED
     onContact(down.position)
@@ -54,6 +56,8 @@ private suspend fun AwaitPointerEventScope.trackContact(
             onContact(change.position)
             if (total.getDistance() > viewConfiguration.touchSlop) {
                 change.consume()
+                if(edge==ContactResult.RIGHT_EDGE && -total.x>abs(total.y)*1.2f) { result=edge; break }
+                if(edge==ContactResult.BOTTOM_EDGE && -total.y>abs(total.x)*1.2f) { result=edge; break }
                 onDelta(total * (1f - viewConfiguration.touchSlop / total.getDistance()), (change.uptimeMillis-down.uptimeMillis).coerceAtLeast(1))
                 result = ContactResult.DRAG
                 break
@@ -91,12 +95,10 @@ private suspend fun AwaitPointerEventScope.trackTwoFingers(
     onContact: (Offset?) -> Unit,
     onDelta: (Offset) -> Unit,
     onZoom: (Float) -> Unit,
-    onRecents: () -> Unit,
 ) {
     fun center(changes: List<PointerInputChange>) = changes.fold(Offset.Zero) { p, c -> p + c.position } / changes.size.toFloat()
     val initial = currentEvent.changes.filter { it.pressed }
     if (initial.size < 2) return
-    if(initial.size>=3) { trackThreeFingers(onContact,onRecents); return }
     currentEvent.changes.forEach { it.consume() }
     onContact(center(initial))
     val ids = initial.take(2).map { it.id }.toSet()
@@ -110,9 +112,6 @@ private suspend fun AwaitPointerEventScope.trackTwoFingers(
     while (true) {
         val event = awaitPointerEvent()
         val cancelled = event.changes.any { it.isConsumed }
-        if(!cancelled && event.changes.count { it.pressed }>=3) {
-            trackThreeFingers(onContact,onRecents); return
-        }
         val fingers = event.changes.filter { it.pressed && it.id in ids }
         event.changes.forEach { it.consume() }
         if (cancelled) break
@@ -150,28 +149,50 @@ private suspend fun AwaitPointerEventScope.trackTwoFingers(
     onContact(null)
 }
 
-/** Windows-style overview shortcut, without an on-screen button. */
-private suspend fun AwaitPointerEventScope.trackThreeFingers(onContact: (Offset?)->Unit,onRecents: ()->Unit) {
-    val initial=currentEvent.changes.filter { it.pressed }.take(3)
-    if(initial.size<3) return
-    val ids=initial.map { it.id }.toSet()
-    fun center(changes: List<PointerInputChange>)=changes.fold(Offset.Zero) { p,c -> p+c.position }/3f
-    val start=center(initial)
-    currentEvent.changes.forEach { it.consume() }
-    while(true) {
-        val event=awaitPointerEvent()
-        val cancelled=event.changes.any { it.isConsumed }
-        val fingers=event.changes.filter { it.pressed && it.id in ids }
-        event.changes.forEach { it.consume() }
-        if(cancelled || fingers.size<3) break
-        val delta=center(fingers)-start
-        onContact(center(fingers))
-        if(-delta.y>(size.height*.16f).coerceAtLeast(viewConfiguration.touchSlop*3f) && -delta.y>abs(delta.x)*1.5f) {
-            onRecents(); break
-        }
+/** Edge bands follow the round display rather than its square bounding box. */
+private fun edgeAt(point: Offset,width: Float,height: Float,density: Float): ContactResult? {
+    val radius=minOf(width,height)/2f; val cx=width/2f; val cy=height/2f
+    val band=minOf(18f*density,width*.15f)
+    val right=cx+sqrt((radius*radius-(point.y-cy)*(point.y-cy)).coerceAtLeast(0f))
+    val bottom=cy+sqrt((radius*radius-(point.x-cx)*(point.x-cx)).coerceAtLeast(0f))
+    return when {
+        point.y in height*.25f..height*.75f && point.x>=right-band -> ContactResult.RIGHT_EDGE
+        point.x in width*.25f..width*.75f && point.y>=bottom-band -> ContactResult.BOTTOM_EDGE
+        else -> null
     }
-    while(currentEvent.changes.any { it.pressed }) awaitPointerEvent().changes.forEach { it.consume() }
+}
+
+/** An edge gesture owns the contact; it never also moves/clicks the remote cursor. */
+private suspend fun AwaitPointerEventScope.trackEdge(
+    down: PointerInputChange,edge: ContactResult,density: Float,
+    onContact: (Offset?)->Unit,onAction: (Kind)->Unit,
+): ContactResult {
+    var anchor: Offset?=null
+    var holdUntil=Long.MAX_VALUE
+    var result=ContactResult.CANCELLED
+    while(true) {
+        val change=currentEvent.changes.firstOrNull { it.id==down.id } ?: break
+        val position=change.position
+        val delta=position-down.position
+        val time=change.uptimeMillis
+        if(currentEvent.changes.count { it.pressed }>=2) { result=ContactResult.TWO_FINGERS; break }
+        if(edge==ContactResult.RIGHT_EDGE && -delta.x>maxOf(24f*density,size.width*.12f) && -delta.x>abs(delta.y)*1.2f) {
+            onAction(Kind.BACK); break
+        }
+        if(edge==ContactResult.BOTTOM_EDGE && -delta.y>maxOf(28f*density,size.height*.13f) && -delta.y>abs(delta.x)*1.2f) {
+            if(anchor==null || (position-anchor).getDistance()>viewConfiguration.touchSlop) { anchor=position; holdUntil=time+350 }
+            if(time>=holdUntil) { onAction(Kind.RECENTS); break }
+        } else { anchor=null; holdUntil=Long.MAX_VALUE }
+        if(!change.pressed) break
+        onContact(position)
+        val event=withTimeoutOrNull(if(anchor==null) Long.MAX_VALUE else (holdUntil-time).coerceAtLeast(1)) { awaitPointerEvent() }
+        if(event==null) { onAction(Kind.RECENTS); break }
+        if(event.changes.any { it.isConsumed }) break
+        event.changes.forEach { it.consume() }
+    }
+    if(result!=ContactResult.TWO_FINGERS) while(currentEvent.changes.any { it.pressed }) awaitPointerEvent().changes.forEach { it.consume() }
     onContact(null)
+    return result
 }
 
 @Composable
@@ -189,7 +210,7 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
                 .background(if (state.ready) Color(0xFF102334) else Color(0xFF10151D))
                 .testTag("touchpad")
                 .semantics {
-                    contentDescription = "터치패드. 두 손가락 이동은 가로 세로 스크롤, 벌리거나 모으면 확대 축소. 세 손가락 위로 밀면 최근 앱"
+                    contentDescription = "터치패드. 두 손가락 이동은 스크롤, 벌리거나 모으면 확대 축소. 오른쪽 가장자리에서 왼쪽으로 밀면 뒤로. 아래 가장자리에서 위로 밀고 멈추면 최근 앱"
                     if (!state.ready) disabled()
                     onClick("클릭") { if (state.ready) currentAction(Kind.CLICK); state.ready }
                     onLongClick("길게 누르기") { if (state.ready) currentAction(Kind.LONG_PRESS); state.ready }
@@ -200,12 +221,15 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
                         awaitEachGesture {
                             val first = awaitFirstDown()
                             first.consume()
-                            val result = trackContact(first, false, { contact = it },
+                            var result = trackContact(first, false, { contact = it },
                                 { delta, dt -> currentMove(delta.x / density, delta.y / density, dt) },
-                                { currentAction(Kind.LONG_PRESS) })
+                                { currentAction(Kind.LONG_PRESS) },edgeAt(first.position,size.width.toFloat(),size.height.toFloat(),density))
+                            if(result==ContactResult.RIGHT_EDGE || result==ContactResult.BOTTOM_EDGE) {
+                                result=trackEdge(first,result,density,{contact=it},currentAction)
+                            }
                             if (result == ContactResult.TWO_FINGERS) {
                                 scrolling = true
-                                trackTwoFingers({ contact = it }, { currentScroll(-it.x / density,-it.y / density) }, currentZoom,{currentAction(Kind.RECENTS)})
+                                trackTwoFingers({ contact = it }, { currentScroll(-it.x / density,-it.y / density) }, currentZoom)
                                 scrolling = false
                             } else if (result == ContactResult.TAP) {
                                 val firstUpTime = currentEvent.changes.first { it.id == first.id }.uptimeMillis
@@ -224,7 +248,7 @@ internal fun TouchpadScreen(state: WatchState, onMove: (Float, Float, Long) -> U
                                         // Upward finger movement scrolls toward the bottom of the page.
                                         { delta, _ -> currentScroll(-delta.x / density,-delta.y / density) }, {})
                                     if (secondResult == ContactResult.TWO_FINGERS) {
-                                        trackTwoFingers({ contact = it }, { currentScroll(-it.x / density,-it.y / density) }, currentZoom,{currentAction(Kind.RECENTS)})
+                                        trackTwoFingers({ contact = it }, { currentScroll(-it.x / density,-it.y / density) }, currentZoom)
                                     }
                                     scrolling = false
                                     if (secondResult == ContactResult.TAP) currentAction(Kind.DOUBLE_CLICK)

@@ -7,6 +7,8 @@ import org.junit.*
 import org.junit.Assert.*
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -59,5 +61,24 @@ class LanLinkTest {
             assertFalse(client.state.value.ready); client.send(Packet(Kind.CLICK,1)); delay(50)
             assertTrue(input.isEmpty()); assertFalse(server.state.value.connected)
         } finally { client.close(); server.close(); delay(100) }
+    }
+    @Test fun navigationDiscardsMotionQueuedBeforeIt() = runBlocking {
+        val token=LanPairing.newToken(); val entered=CountDownLatch(1); val proceed=CountDownLatch(1)
+        val input=CopyOnWriteArrayList<Kind>()
+        val server=LanServer(LanPairing("",1,token).key(),{true},{
+            if(it.kind==Kind.MOVE) { entered.countDown(); proceed.await(2,TimeUnit.SECONDS) }
+            input.add(it.kind); true
+        },{},0)
+        server.start(); await { server.boundPort!=0 }
+        val client=LanClient(LanPairing("127.0.0.1",server.boundPort,token)); client.start()
+        try {
+            await { client.state.value.ready }; client.send(Packet(Kind.MOVE,1,x=1f))
+            await { entered.count==0L }
+            client.send(Packet(Kind.SCROLL,1,y=40f))
+            val ack=CompletableDeferred<Boolean>(); client.send(Packet(Kind.RECENTS,1)) { ack.complete(it) }
+            proceed.countDown()
+            assertTrue(withTimeout(3000) { ack.await() }); delay(100)
+            assertEquals(listOf(Kind.MOVE,Kind.RECENTS),input.toList())
+        } finally { proceed.countDown(); client.close(); server.close(); delay(100) }
     }
 }

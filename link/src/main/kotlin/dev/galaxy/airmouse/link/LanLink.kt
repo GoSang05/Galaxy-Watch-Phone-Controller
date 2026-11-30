@@ -24,6 +24,7 @@ class LanClient(private val pairing: LanPairing) {
     private suspend fun finish(request: Request,ok: Boolean) = withContext(Dispatchers.Main.immediate) { request.complete(ok) }
     fun send(p: Packet,complete: (Boolean)->Unit={}) {
         if(!state.value.ready) { complete(false); return }
+        if(p.kind in setOf(Kind.RECENTS,Kind.BACK,Kind.HOME,Kind.STOP)) motions.clear()
         val request=Request(p,System.nanoTime(),complete)
         if(p.kind.isMotion) motions[p.kind]=request
         else if(!controls.trySend(request).isSuccess) complete(false)

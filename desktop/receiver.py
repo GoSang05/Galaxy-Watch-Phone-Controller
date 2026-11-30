@@ -254,7 +254,7 @@ class App:
         self.address.trace_add("write", refresh); refresh()
         entry = ttk.Entry(frame, textvariable=self.code, state="readonly", show="●"); entry.pack(fill="x", pady=8)
         ttk.Button(frame, text="연결키 복사", command=self.copy).pack(fill="x")
-        ttk.Label(frame, text="탭·이동·가로/세로 스크롤 지원. 핀치는 Ctrl+휠로 확대합니다.\n세 손가락 위로 밀기 = 작업 보기. 기기는 휴대전화에서 선택합니다.\n관리자 창·잠금 화면에서는 동작하지 않습니다.\n연결키는 PC 조작 권한이므로 공유하지 마세요.", wraplength=580).pack(anchor="w", pady=(18, 0))
+        ttk.Label(frame, text="탭·이동·가로/세로 스크롤 지원. 핀치는 Ctrl+휠로 확대합니다.\n아래 끝에서 위로 밀고 홀드 = 작업 보기. 오른쪽 끝에서 왼쪽 = 뒤로.\n관리자 창·잠금 화면에서는 동작하지 않습니다.\nBluetooth 마우스 + 기존 Multi Control 경로에서는 이 수신기가 필요 없습니다.", wraplength=580).pack(anchor="w", pady=(18, 0))
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(100, self.poll)
 

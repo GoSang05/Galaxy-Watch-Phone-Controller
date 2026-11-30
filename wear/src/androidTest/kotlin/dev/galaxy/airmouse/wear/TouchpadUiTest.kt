@@ -234,16 +234,42 @@ class TouchpadUiTest {
         assertTrue(pans.sumOf { it.x.toDouble() }<0); assertTrue(pans.sumOf { it.y.toDouble() }>0)
         assertTrue(zooms.isEmpty()); assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
     }
-    @Test fun threeFingerUpOpensRecentAppsOnceWithoutClickOrScroll() {
+    @Test fun bottomEdgeUpAndHoldOpensRecentAppsOnceWithoutClickOrScroll() {
         show()
         compose.onNodeWithTag("touchpad").performTouchInput {
-            down(0,Offset(width*.3f,height*.65f)); down(1,Offset(width*.5f,height*.65f)); down(2,Offset(width*.7f,height*.65f))
-            updatePointerTo(0,Offset(width*.3f,height*.4f)); updatePointerTo(1,Offset(width*.5f,height*.4f)); updatePointerTo(2,Offset(width*.7f,height*.4f)); move()
-            updatePointerTo(0,Offset(width*.3f,height*.3f)); updatePointerTo(1,Offset(width*.5f,height*.3f)); updatePointerTo(2,Offset(width*.7f,height*.3f)); move()
-            up(0); up(1); up(2)
+            down(Offset(width*.5f,height*.96f))
+            moveTo(Offset(width*.5f,height*.65f),100)
+            advanceEventTime(450)
+            up()
         }
         compose.waitForIdle()
         assertEquals(listOf(Kind.RECENTS),actions)
         assertTrue(moves.isEmpty()); assertTrue(pans.isEmpty()); assertTrue(zooms.isEmpty())
+    }
+    @Test fun rightEdgeLeftSwipeGoesBackWithoutCursorOrClick() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            swipe(Offset(width*.97f,height*.5f),Offset(width*.55f,height*.5f),250)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.BACK),actions)
+        assertTrue(moves.isEmpty()); assertTrue(pans.isEmpty()); assertTrue(zooms.isEmpty())
+    }
+    @Test fun interiorLeftSwipeStillMovesCursorWithoutBack() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            swipe(Offset(width*.7f,height*.5f),Offset(width*.3f,height*.5f),250)
+        }
+        compose.waitForIdle()
+        assertTrue(moves.sumOf { it.x.toDouble() }<0)
+        assertTrue(actions.isEmpty()); assertTrue(pans.isEmpty()); assertTrue(zooms.isEmpty())
+    }
+    @Test fun bottomEdgeQuickSwipeDoesNotOpenRecentAppsOrClick() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            swipe(Offset(width*.5f,height*.96f),Offset(width*.5f,height*.65f),180)
+        }
+        compose.waitForIdle()
+        assertTrue(actions.isEmpty()); assertTrue(moves.isEmpty()); assertTrue(pans.isEmpty())
     }
 }
