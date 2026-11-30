@@ -68,7 +68,7 @@ adb -s PHONE_SERIAL install --no-streaming -r airmouse-mobile-debug.apk
 5. 워치에서 `Bluetooth · 연결됨`을 확인하고 이동합니다. 노트북에 마우스 입력을 보내므로 기본 커서가 움직여야 하며, Multi Control 화면 배치 방향으로 끝까지 이동해 다른 화면으로 넘어가는지 확인합니다.
 6. 종료는 폰 앱의 **Bluetooth 마우스 중지** 또는 연결 알림의 **중지**를 사용합니다. 입력 수신을 끄거나 워치가 연결 해제되면 누른 입력을 해제합니다.
 
-폰의 HID 등록 콜백은 확인했지만 **노트북·Samsung Multi Control의 실제 입력 공유까지 성공했다고 간주하지 않습니다.** 단순한 HID 연결됨 상태를 올바른 노트북 연결로 오인하지 않도록 PC 장치 종류를 검사합니다. 권한·페어링·노트북 연결 후 실기기 검증이 필요합니다. 이는 삼성 공개 API와 직접 연동하는 구현이 아니라 정상 Bluetooth 마우스 입력을 노트북의 기존 Multi Control에 제공하는 경로입니다. [Samsung Multi Control 안내](https://www.samsung.com/us/support/answer/ANS10001485/) · [Android HID API](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice)
+Galaxy Book에서 Bluetooth 마우스 드라이버 정상 상태를 확인했고, 사용자가 **북·탭·폰 모두 커서·클릭·스크롤이 동작함**을 확인했습니다. 이를 모든 앱의 핀치·탐색 단축키 호환성으로 확대하지 않습니다. 잘못된 기기에 연결하지 않도록 PC 장치 종류를 검사합니다. 이는 삼성 비공개 프로토콜을 호출하는 구현이 아니라 정상 Bluetooth 마우스 입력을 노트북의 기존 Multi Control에 제공하는 경로입니다. [Samsung Multi Control 안내](https://www.samsung.com/us/support/answer/ANS10001485/) · [Android HID API](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice)
 
 이 모드는 등록 중 폰의 기존 Bluetooth 키보드·마우스 수신 역할을 중지할 수 있습니다. 시스템이 HID 등록을 지원하지 않거나 다른 HID 앱이 점유하면 오류를 표시합니다. 포그라운드 연결 알림을 사용하며 서비스 종료 시 키·버튼을 놓고 등록과 연결을 해제합니다. 정상 프로필 API를 사용하고 시스템 권한을 우회하지 않습니다. 커서 모양은 노트북/Multi Control의 기본 포인터 설정을 따릅니다.
 

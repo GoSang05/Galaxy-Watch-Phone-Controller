@@ -5,11 +5,12 @@
 ## 완료한 검사
 
 - [x] JDK 25 / SDK 37.2 / Build Tools 36.0.0에서 두 APK 빌드
-- [x] core 23개, LAN 링크 4개 JVM 테스트
+- [x] core 23개, LAN 링크 4개, mobile 5개 JVM 테스트
 - [x] Windows 프로토콜·입력 매핑·실제 TCP 테스트 10개
 - [x] Galaxy Watch8 실기기 UI 테스트 18개 (콜백 기록, 실제 폰 입력 없음)
 - [x] 워치 1.3.0 업데이트, 앱 실행
-- [ ] 휴대전화 1.3.0 최종 업데이트·서명/해시·서비스 상태 확인
+- [x] 휴대전화 1.3.0 PC 대상 검증 수정본 업데이트·해시·서비스 상태 확인
+- [ ] HID 더블클릭 간격 수정본 최종 업데이트·실사용 확인
 - [x] Kotlin/JVM ↔ Windows/Python 인증·암호화 통신, 입력 10종 ACK
 - [x] Windows 소스·패키징 EXE UI 초기화
 - [x] Windows SendInput 0픽셀 이동 호출 성공 (사용자 커서 이동 없음)
@@ -35,10 +36,10 @@
 
 - [x] 폰에 HID_DEVICE 시스템 프로필 존재 확인
 - [x] HID descriptor 입력/출력 크기와 마우스·키보드 보고서 단위 테스트
-- [ ] 사용자가 근처 기기 권한 허용, 폰·노트북 Bluetooth 페어링
-- [ ] 실제 BluetoothHidDevice 등록 콜백 성공
-- [ ] 노트북 HID 연결 및 기본 커서·클릭·두 축 휠 수신
-- [ ] 기존 Multi Control로 노트북 → 폰·탭 화면 이동
+- [x] 사용자가 근처 기기 권한 허용, 폰·노트북 Bluetooth 페어링
+- [x] 실제 BluetoothHidDevice 등록 콜백 성공
+- [x] 노트북 HID 마우스 드라이버 정상 상태, 기본 커서·클릭·스크롤 사용자 확인
+- [x] 기존 Multi Control로 노트북 → 폰·탭 화면 이동 사용자 확인
 - [ ] 호스트/원격 Android에서 Ctrl+휠·Alt+Left·Win+Tab의 실제 동작 확인
 - [ ] 연결 종료·입력 수신 끄기·앱 서비스 종료 시 누른 키와 버튼 해제
 - [ ] 폰 화면을 끈 상태의 FGS 유지와 재연결

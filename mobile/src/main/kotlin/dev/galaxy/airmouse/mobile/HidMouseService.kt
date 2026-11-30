@@ -62,6 +62,13 @@ class HidMouseService : Service(),BluetoothProfile.ServiceListener {
     private var connectionState=BluetoothProfile.STATE_DISCONNECTED
     private var stopping=false
     private val encoder=HidReports()
+    private var doubleClickWake: PowerManager.WakeLock?=null
+    private val doubleClick=HidDoubleClick(
+        { delay,task -> handler.postDelayed({task()},delay) },
+        ::transmitReport,
+        { release(); HidBridge.state.value=HidBridge.state.value.copy(error="Bluetooth 더블클릭 전송 실패") },
+        ::releaseClickWake,
+    )
     private var registered=false
     private var lastAttempt=0L
     private val monitor=object: Runnable {
@@ -141,7 +148,7 @@ class HidMouseService : Service(),BluetoothProfile.ServiceListener {
             connectionState=state
             val connected=state==BluetoothProfile.STATE_CONNECTED
             HidBridge.state.value=HidBridge.state.value.copy(connected=connected,message=if(connected) "Bluetooth 마우스 연결됨" else "노트북 Bluetooth 연결 대기")
-            if(connected) release() else encoder.reset()
+            if(connected) release() else { doubleClick.cancel(); encoder.reset() }
         }
         override fun onGetReport(device: BluetoothDevice,type: Byte,id: Byte,bufferSize: Int) {
             if(stopping || (host!=null && device!=host) || !HidBridge.isComputer(device)) return
@@ -171,22 +178,37 @@ class HidMouseService : Service(),BluetoothProfile.ServiceListener {
         } catch(_: SecurityException) { fail("Bluetooth 연결 권한을 확인하세요") }
     }
     fun send(packet: Packet): Boolean {
-        val device=host ?: return false
-        val endpoint=hid ?: return false
         if(stopping || !registered || connectionState!=BluetoothProfile.STATE_CONNECTED) return false
+        if(packet.kind==Kind.STOP || packet.kind==Kind.DRAG_END) { release(); return true }
+        // Preserve the double-click position and keep other reports out of its four transitions.
+        if(doubleClick.active) return packet.kind.isMotion
+        if(packet.kind==Kind.DOUBLE_CLICK) {
+            val wake=doubleClickWake ?: getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"$packageName:hid-doubleclick").apply { setReferenceCounted(false); doubleClickWake=this }
+            wake.acquire(500L)
+            return doubleClick.start(encoder.encode(packet)).also { if(!it) releaseClickWake() }
+        }
         return try {
             var accepted=true
-            for(report in encoder.encode(packet)) if(!endpoint.sendReport(device,report.id,report.bytes)) accepted=false
+            for(report in encoder.encode(packet)) if(!transmitReport(report)) accepted=false
             if(!accepted) { release(); HidBridge.state.value=HidBridge.state.value.copy(error="Bluetooth 입력 전송 실패") }
             accepted
         } catch(_: SecurityException) { fail("Bluetooth 권한이 해제되었습니다"); false }
     }
+    private fun transmitReport(report: HidReport): Boolean {
+        val device=host ?: return false
+        if(stopping || !registered || connectionState!=BluetoothProfile.STATE_CONNECTED) return false
+        return try { hid?.sendReport(device,report.id,report.bytes)==true }
+        catch(_: SecurityException) { fail("Bluetooth 권한이 해제되었습니다"); false }
+    }
     fun release() {
+        doubleClick.cancel()
         val reports=encoder.reset()
         val device=host ?: return
         if(connectionState!=BluetoothProfile.STATE_CONNECTED) return
         for(report in reports) runCatching { hid?.sendReport(device,report.id,report.bytes) }
     }
+    private fun releaseClickWake() { doubleClickWake?.let { runCatching { if(it.isHeld) it.release() } } }
     private fun fail(message: String) { HidBridge.state.value=HidBridge.state.value.copy(error=message); stopSelf() }
     override fun onDestroy() {
         stopping=true; handler.removeCallbacksAndMessages(null); release()
