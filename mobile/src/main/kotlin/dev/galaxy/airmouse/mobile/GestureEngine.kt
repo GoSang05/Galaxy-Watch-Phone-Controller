@@ -19,6 +19,18 @@ class GestureEngine(private val service: AccessibilityService, private val error
     private var closing = false
     fun action(kind: Kind, x: Float, y: Float, scrollX: Float = 0f, scrollY: Float = 0f): Boolean {
         if (kind == Kind.DRAG_END) { release(); return true }
+        val global = when(kind) {
+            Kind.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
+            Kind.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
+            Kind.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+            else -> null
+        }
+        if(global!=null) {
+            release()
+            val accepted=service.performGlobalAction(global)
+            if(!accepted) error("현재 화면에서 시스템 탐색을 실행할 수 없습니다")
+            return accepted
+        }
         if (busy || dragging || closing) return false
         val builder = GestureDescription.Builder()
         when (kind) {
@@ -40,6 +52,14 @@ class GestureEngine(private val service: AccessibilityService, private val error
                 if (kotlin.math.abs(ex-sx)+kotlin.math.abs(ey-sy)<2) return false
                 val p = Path().apply { moveTo(sx,sy); lineTo(ex,ey) }
                 builder.addStroke(GestureDescription.StrokeDescription(p,0,100))
+            }
+            Kind.ZOOM -> {
+                val wm=service.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+                val plan=dev.galaxy.airmouse.core.PinchPlan.create(wm.width().toFloat(),wm.height().toFloat(),x,y,scrollX) ?: return false
+                for(sign in listOf(-1,1)) {
+                    val path=Path().apply { moveTo(plan.cx+sign*plan.fromRadius,plan.cy); lineTo(plan.cx+sign*plan.toRadius,plan.cy) }
+                    builder.addStroke(GestureDescription.StrokeDescription(path,0,120))
+                }
             }
             else -> return false
         }

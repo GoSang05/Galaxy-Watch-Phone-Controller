@@ -3,7 +3,8 @@ package dev.galaxy.airmouse.core
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-enum class Kind { HELLO, STATUS, MOVE, CLICK, DOUBLE_CLICK, LONG_PRESS, DRAG_START, DRAG_END, SCROLL, STOP, CALIBRATE }
+// Append only: deployed peers encode kinds by ordinal.
+enum class Kind { HELLO, STATUS, MOVE, CLICK, DOUBLE_CLICK, LONG_PRESS, DRAG_START, DRAG_END, SCROLL, STOP, CALIBRATE, ZOOM, RECENTS, HOME, BACK, NEXT_TARGET }
 
 data class Packet(
     val kind: Kind, val session: Long, val sequence: Long = 0,
@@ -25,6 +26,7 @@ data class Packet(
         const val ACK = 8
         const val REJECTED = 16
         const val REARM = 32
+        const val TARGET_OFFLINE = 64
         fun decode(bytes: ByteArray): Packet? {
             if (bytes.size != SIZE) return null
             val b = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
@@ -54,7 +56,7 @@ class InputGate {
         if (node != source || session != p.session || now > leaseUntil) return false
         val age = now - p.time
         if (age < -100_000_000L || age > 250_000_000L) return false
-        if (p.kind == Kind.MOVE || p.kind == Kind.SCROLL) {
+        if (p.kind.isMotion) {
             if (p.sequence <= sequence) return false
             sequence = p.sequence
         } else {
@@ -66,3 +68,5 @@ class InputGate {
     fun isDuplicateControl(source: String, p: Packet, now: Long) = node == source && session == p.session && now <= leaseUntil && p.sequence == controlSequence
     fun reset() { node = null; sequence = -1; controlSequence = -1; leaseUntil = 0 }
 }
+
+val Kind.isMotion get() = this == Kind.MOVE || this == Kind.SCROLL || this == Kind.ZOOM

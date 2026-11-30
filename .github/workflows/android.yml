@@ -18,7 +18,7 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-37.2' 'build-tools;36.0.0'
       - run: chmod +x gradlew
-      - run: ./gradlew :core:test :mobile:assembleDebug :wear:assembleDebug :mobile:lintDebug :wear:lintDebug --console=plain
+      - run: ./gradlew :core:test :link:testDebugUnitTest :mobile:assembleDebug :wear:assembleDebug :wear:assembleDebugAndroidTest :mobile:lintDebug :wear:lintDebug --console=plain
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -27,5 +27,6 @@ jobs:
             mobile/build/outputs/apk/debug/*.apk
             wear/build/outputs/apk/debug/*.apk
             core/build/reports/tests/
+            link/build/reports/tests/
             mobile/build/reports/lint-results-debug.html
             wear/build/reports/lint-results-debug.html

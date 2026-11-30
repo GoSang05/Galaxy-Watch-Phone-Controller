@@ -1,72 +1,105 @@
-# Galaxy Watch Touchpad — Air Mouse 1.1
+# Galaxy Watch Touchpad — Air Mouse 1.2
 
-Galaxy Watch를 Android 휴대전화의 무선 터치패드로 사용하는 Kotlin / Jetpack Compose 앱입니다. 워치 앱을 열면 화면 **전체가 터치패드**가 됩니다. 두 번 탭한 뒤 두 번째 터치를 누른 채 밀면 스크롤합니다. v1.1부터 자이로스코프·가속도계·회전 벡터 입력과 센서 보정·모드/시작 버튼을 제거했습니다. 센서를 등록하거나 손목 움직임을 읽지 않습니다.
+Galaxy Watch8을 휴대전화·갤럭시탭·Windows PC의 무선 터치패드로 사용하는 Kotlin / Compose 앱입니다. **자이로·가속도계 등 센서는 사용하지 않습니다.** 워치 화면 전체가 터치패드이며, 앱을 벗어나면 입력을 중지합니다.
 
-## 설치와 시작
+## 이번 버전
 
-[개발용 APK·소스 다운로드](https://github.com/GoSang05/Galaxy-Watch-Phone-Controller/releases/tag/v1.1.0-dev)
+| 워치 조작 | Android 휴대전화·탭 | Windows PC |
+|---|---|---|
+| 한 손가락 이동 | 접근성 커서 이동 | Windows 기본 마우스 이동 |
+| 천천히 / 빠르게 이동 | 정밀 이동 / 더 큰 이동 거리 | 동일, Windows 마우스 설정도 적용 |
+| 탭 / 더블탭 | 클릭 / 더블클릭 | 클릭 / 더블클릭 |
+| 길게 누르기 | 700 ms 길게 누르기 | 우클릭 |
+| 두 손가락을 함께 이동 | 가로·세로·대각선 스크롤 | 가로·세로 휠 |
+| 두 손가락 벌리기 / 모으기 | 커서 근처 두 점 터치로 확대 / 축소 | Ctrl+휠 확대 / 축소 |
+| 더블탭 후 두 번째 터치를 누른 채 이동 | 가로·세로 스크롤 | 가로·세로 휠 |
+| 세 손가락 위로 밀기 | Android 최근 앱 | Win+Tab 작업 보기 |
 
-1. 휴대전화에 `airmouse-mobile-debug.apk`, 워치에 `airmouse-wear-debug.apk`를 설치합니다. 휴대전화 Android 11/API 30 이상, 워치 Wear OS/API 30 이상이 필요합니다. 두 기기는 Galaxy Wearable로 페어링되어 있어야 하며 Google Play 서비스가 필요합니다.
-2. 휴대전화 앱의 **커서 제어 설정하기**에서 안내를 읽고 Android 접근성 설정의 **Air Mouse 커서 제어**를 직접 켭니다. Samsung에서는 보통 `접근성 → 설치된 앱`에 있습니다. 앱이 접근성을 자동으로 켜거나 보안 제한을 우회하지 않습니다.
-3. 휴대전화 화면 잠금을 풀고 앱의 **입력 수신**을 켭니다.
-4. 워치에서 Air Mouse를 엽니다. **연결됨**으로 바뀌면 바로 사용합니다. 별도의 시작 버튼이나 모드 전환은 없습니다.
+워치에는 메뉴·기기 선택 버튼이 없습니다. 조작 대상은 휴대전화 앱의 **연결 기기**에서 선택합니다.
 
-워치 APK는 PC의 ADB 무선 디버깅으로 설치할 수 있습니다. PC와 워치를 같은 Wi-Fi에 연결한 뒤 개발자 옵션의 무선 디버깅에서 페어링합니다. 페어링 포트와 연결 포트는 서로 다르므로 각 화면의 값을 사용하세요.
+**위로 밀면 페이지 아래쪽으로**, 왼쪽으로 밀면 콘텐츠 오른쪽 방향으로 스크롤합니다. 핀치와 스크롤은 시작 움직임을 보고 구분하며 손가락을 뗄 때까지 모드를 유지합니다. 한 손가락만 남으면 남은 접촉을 무시해 커서가 갑자기 움직이거나 클릭되지 않게 합니다.
+
+휴대전화의 ‘커서 속도’는 전체 이동 배율이며, 커서 가속은 손가락의 실제 이동 속도(dp/s)로 계산합니다. 스크롤·핀치는 이 가속과 축 반전의 영향을 받지 않습니다.
+
+## 휴대전화와 워치 설치
+
+전달된 `outputs` 폴더의 파일을 사용하세요.
+
+- `airmouse-mobile-debug.apk`: Galaxy 휴대전화 **및 갤럭시탭**용. Android 11/API 30 이상.
+- `airmouse-wear-debug.apk`: Galaxy Watch8 / Wear OS용. API 30 이상.
+- `GalaxyWatchTouchpadReceiver.exe`: Windows 10/11 x64 수신기. Python 설치 불필요.
+- `GalaxyWatchAirMouse-source.zip`: Android Studio 프로젝트와 Windows 소스.
+
+1. 휴대전화·워치에 각각 APK를 설치하고 Galaxy Wearable에서 페어링합니다.
+2. 휴대전화 Air Mouse → **커서 제어 설정하기**에서 안내를 읽고 **접근성 → 설치된 앱 → Air Mouse 커서 제어**를 직접 켭니다. 앱이 접근성을 자동으로 켜지 않습니다.
+3. 휴대전화 잠금을 풀고 **입력 수신**을 켭니다. ‘이 기기를 수신기로 사용’은 휴대전화에서는 꺼 둡니다.
+4. 워치에서 Air Mouse를 열고 ‘휴대전화 · 연결됨’을 확인합니다.
+5. 최근 앱은 **세 손가락을 함께 위로 밀기**로 엽니다. 가상 커서를 하단에 옮기는 것만으로 시스템의 스와이프 홀드가 재현되지는 않습니다.
+
+무선 디버깅 설치 예시입니다. IP·포트는 기기의 현재 화면을 사용하며 페어링 포트와 연결 포트는 다릅니다.
 
 ```powershell
 adb pair WATCH_IP:PAIRING_PORT
 adb connect WATCH_IP:CONNECT_PORT
-adb -s WATCH_IP:CONNECT_PORT install -r airmouse-wear-debug.apk
-adb -s PHONE_SERIAL install -r airmouse-mobile-debug.apk
+adb -s WATCH_SERIAL install --no-streaming -r airmouse-wear-debug.apk
+adb -s PHONE_SERIAL install --no-streaming -r airmouse-mobile-debug.apk
 ```
 
-기존 앱 위에 `install -r`로 업데이트하면 설정을 유지합니다. 두 APK는 같은 applicationId(`dev.galaxy.airmouse`)와 같은 인증서여야 Data Layer로 통신합니다. 제공 릴리스의 두 APK를 함께 사용하고 다른 PC/CI의 debug APK와 섞지 마세요. 설치 후 무선 디버깅을 꺼도 앱 통신은 유지됩니다.
+`-r` 업데이트는 설정을 유지합니다. 두 APK는 applicationId(`dev.galaxy.airmouse`)와 서명이 같아야 Data Layer가 동작합니다. CI/Cloud의 debug 인증서가 로컬 설치본과 다를 수 있으므로 서로 다른 빌드의 APK를 섞지 마세요. 업데이트 후 접근성 표시만 켜져 있고 서비스가 연결되지 않으면 Android 설정에서 직접 껐다 켜세요.
 
-## 조작
+## Windows PC 추가
 
-| 화면 | 조작 | 휴대전화 동작 |
-|---|---|---|
-| 전체 화면 | 손가락을 밀기 | 상대 커서 이동 |
-| 전체 화면 | 한 번 탭 | 클릭 |
-| 전체 화면 | 두 번 탭하고 떼기 | 더블클릭 |
-| 전체 화면 | 길게 터치 | 길게 누르기 |
-| 전체 화면 | 두 번 탭하고 두 번째 터치를 누른 채 아래로 밀기 | 페이지 위쪽으로 스크롤 |
-| 전체 화면 | 두 번 탭하고 두 번째 터치를 누른 채 위로 밀기 | 페이지 아래쪽으로 스크롤 |
-| 전체 화면 | 두 손가락을 동시에 댄 채 위로 밀기 | 페이지 아래쪽으로 스크롤 |
-| 전체 화면 | 두 손가락을 동시에 댄 채 아래로 밀기 | 페이지 위쪽으로 스크롤 |
+1. PC와 휴대전화를 같은 Wi-Fi/LAN에 연결합니다.
+2. `GalaxyWatchTouchpadReceiver.exe`를 실행하고 **수신 시작**을 누릅니다. 관리자 권한·자동 시작 등록은 필요하지 않습니다.
+3. Windows 방화벽이 묻는 경우 사용하는 개인 네트워크에서만 허용합니다. 수신기는 TCP 40678을 사용합니다. 공유기의 AP 격리·게스트 Wi-Fi에서는 연결되지 않을 수 있습니다.
+4. 수신기에서 휴대전화와 같은 네트워크의 IPv4 주소를 선택하고 **연결키 복사**를 누릅니다.
+5. 휴대전화 Air Mouse → **연결 기기**에 기기 이름과 `am1://…` 연결키를 붙여넣고 **기기 등록**을 누릅니다.
+6. 휴대전화에서 등록한 PC를 선택하고 ‘연결됨’을 기다립니다. 휴대전화 커서는 숨겨지고 PC의 기본 마우스 포인터가 움직입니다.
+7. 수신 중지 또는 창 닫기로 PC 제어를 끝냅니다.
 
-손가락을 떼고 다시 올리면 그 지점부터 상대 이동을 시작합니다. 두 손가락을 함께 대거나 두 번째 탭을 누른 동안에는 스크롤 상태를 유지하며 커서는 움직이지 않고 가로 움직임은 무시합니다. 두 손가락 중 하나를 떼면 스크롤을 멈추고, 남은 손가락까지 모두 떼면 다음 드래그는 다시 커서를 움직입니다. 스크롤 드래그에서는 클릭·더블클릭·길게 누르기를 보내지 않습니다. 별도의 오른쪽 스크롤바는 없습니다.
+Windows 확대는 Ctrl+휠을 처리하는 브라우저·앱에서 동작합니다. 모든 앱의 네이티브 터치패드 핀치를 에뮬레이션하지는 않습니다. 세 손가락 위로 밀기는 Windows 작업 보기에 대응합니다. 관리자 권한 창·UAC·잠금 화면의 보안 제한을 우회하지 않습니다. EXE는 상용 코드 서명 인증서로 서명하지 않은 개발 빌드입니다.
 
-휴대전화에서 커서 속도·X/Y 반전·축 교환·크기·모양을 저장할 수 있습니다. 커서 방향/속도 설정은 홀드 스크롤에 영향을 주지 않습니다. 단일 탭은 더블탭 여부를 구분하는 짧은 판정 지연이 있습니다.
+## 갤럭시탭 추가
 
-워치 앱을 벗어나면 입력·통신 리스너와 화면 유지가 중지됩니다. 연결이 끊기면 휴대전화의 약 2.5초 watchdog가 커서와 입력을 해제합니다. 워치 앱이 계속 열려 있으면 연결 복구 후 다시 준비 상태가 됩니다. 연결이 없는 동안 한 터치를 나중에 재생하지 않습니다.
+1. 탭에도 `airmouse-mobile-debug.apk`를 설치합니다. 워치와 직접 페어링할 필요는 없습니다.
+2. 탭에서 접근성 서비스를 직접 켜고 **입력 수신**, **이 기기를 수신기로 사용**을 켭니다.
+3. 탭의 ‘연결키 복사’ 값을 휴대전화의 **연결 기기**에 등록합니다.
+4. 휴대전화에서 해당 탭을 선택합니다. 잠금이 풀린 탭에 커서가 표시됩니다.
+5. 탭의 수신 모드를 끄거나 접근성을 중지하면 연결과 커서가 해제됩니다.
 
-## 빌드
+휴대전화가 중계기이므로 휴대전화와 워치는 계속 페어링되어 있어야 합니다. PC·탭을 선택한 동안에는 중계 휴대전화의 화면을 꺼도 전달하도록 설계했습니다. 수신 탭은 자체 잠금 상태를 검사합니다. Wi-Fi 절전·백그라운드 종료 등에 따른 실기기 장시간 유지 동작은 추가 확인이 필요합니다.
 
-Android Studio에서 루트 `settings.gradle.kts`를 엽니다. Gradle 9.6.0, AGP 9.5.3, Kotlin 2.4.21, Compose BOM 2026.11.01, Wear Compose Material3 1.7.2, Play services wearable 20.0.1, Coroutines 1.11.0을 고정했습니다. SDK Platform 37.2 / Build Tools 36.0.0, JDK 25에서 빌드합니다. minSdk 30 / targetSdk 36입니다.
+기기 전환은 **직접 선택 방식**입니다. 삼성 Multi Control 프로토콜 연동, 화면 가장자리 자동 전환, 동시 커서 미러링, 키보드·클립보드·파일 공유는 구현하지 않았습니다. PC와 탭에는 각각 수신 프로그램이 필요합니다. 연결이 끊긴 대상의 입력을 휴대전화로 자동 우회하지 않습니다.
 
-`local.properties`에 자신의 SDK 경로를 지정하거나 `ANDROID_HOME`을 설정하세요. 로컬 SDK·서명 키·기기 주소·페어링 코드는 저장소에 포함하지 않습니다.
+## 연결과 개인정보
+
+워치 → 휴대전화는 Wear OS MessageClient, 휴대전화 → 등록한 PC·탭은 로컬 TCP를 사용합니다. 외부 중계·분석 서버를 두지 않습니다. 화면 내용·입력 내역을 읽거나 저장하지 않습니다. 연결키는 임의 생성한 256비트 비밀키이며, 접속마다 새 난수와 HKDF-SHA256으로 방향별 키를 만들고 AES-256-GCM으로 고정 크기 입력을 인증·암호화합니다. 연결키를 아는 기기에는 조작 권한이 있으므로 공유하지 마세요. 키는 앱 전용 설정에 저장하며 Android 백업은 비활성화했습니다. Windows 키는 현재 사용자 LocalAppData에 저장합니다.
+
+이동은 종류별 최신 프레임으로 합산하고 클릭은 제한된 별도 큐와 ACK를 사용합니다. 연결이 끊기면 대기 입력을 폐기하며, 이전 세션·순서 역전·250 ms 이상 오래된 입력을 거부합니다. 센서·관성 적분·무한 이동 큐를 사용하지 않습니다.
+
+## 빌드와 테스트
+
+JDK 25, Android SDK Platform 37.2, Build Tools 36.0.0을 설치하고 `local.properties`에 로컬 SDK 경로를 지정합니다. 저장소의 Gradle Wrapper를 사용합니다.
 
 ```powershell
-.\gradlew.bat :core:test :mobile:assembleDebug :wear:assembleDebug :mobile:lintDebug :wear:lintDebug :wear:assembleDebugAndroidTest
+.\gradlew.bat :core:test :link:testDebugUnitTest :mobile:assembleDebug :wear:assembleDebug :wear:assembleDebugAndroidTest :mobile:lintDebug :wear:lintDebug --console=plain
 ```
 
-Linux/macOS는 `chmod +x gradlew` 후 `./gradlew`를 사용합니다. 최초 빌드는 공식 Maven/Gradle 저장소 접속이 필요합니다.
+Linux/macOS에서는 `./gradlew`를 사용합니다. `targetSdk=36`이므로 현재 로컬 네트워크는 INTERNET 권한을 사용합니다. 향후 target 37 이상으로 올리면 [Android 로컬 네트워크 권한](https://developer.android.com/privacy-and-security/local-network-permission) 처리를 추가해야 합니다.
 
-- 휴대전화 APK: `mobile/build/outputs/apk/debug/mobile-debug.apk`
-- 워치 APK: `wear/build/outputs/apk/debug/wear-debug.apk`
-- 단위 테스트: `core/build/reports/tests/test/index.html`
-- 워치 UI 테스트: `wear/src/androidTest/.../TouchpadUiTest.kt`
-- 패키징: 소스를 커밋한 뒤 `scripts/package.ps1`
+Windows 수신기 개발·패키징:
 
-GitHub Actions도 동일한 JVM 테스트·두 APK 빌드·Lint를 실행합니다. UI 테스트는 기기/에뮬레이터에서 별도로 실행하며 실제 휴대전화에 입력을 보내지 않는 화면 단위 테스트입니다.
+```powershell
+python -m pip install -r desktop/requirements.txt
+python -m unittest discover -s desktop -v
+python desktop/receiver.py
+.\desktop\build.ps1
+```
 
-## 구성과 한계
+프로젝트는 `core`(프로토콜·가속·경계·암호화), `link`(Data Layer·LAN 연결), `wear`(터치 제스처·UI), `mobile`(중계·수신·접근성 커서·설정), `desktop`(Windows 수신기)로 나뉩니다. Gradle·Python 라이브러리 버전은 저장소 설정에 고정되어 있습니다.
 
-`core`는 프레임별 입력 합산·프로토콜·순번/세션/오래된 입력 검사·화면 경계, `link`는 Wear Data Layer, `wear`는 전체 화면 터치패드와 연결 수명주기, `mobile`은 접근성 커서·제스처·설정을 담당합니다.
-
-실제 Bluetooth HID 마우스 대신 `TYPE_ACCESSIBILITY_OVERLAY`와 `dispatchGesture`를 사용합니다. 호버·우클릭·다중 디스플레이는 지원하지 않습니다. 잠금 화면이나 시스템이 차단하는 화면은 조작하지 않습니다. 스크롤은 커서가 가리키는 지점의 터치 스와이프로 실행되므로 스크롤 가능한 콘텐츠 위에 커서를 두세요. 직접 손가락 터치·다른 접근성 서비스와 제스처가 충돌할 수 있습니다. 체감 지연과 정밀도는 Data Layer 경로와 Android 스케줄링에 영향을 받습니다.
-
-화면 내용을 읽거나 저장하지 않습니다. 이동/클릭은 페어링된 앱 사이의 Google Play 서비스 Data Layer로만 전송하며 분석 서버를 두지 않습니다. 실제 페이지의 절대 스크롤 위치를 읽지 않습니다.
+## 검증과 제한
 
 [검증 결과](docs/VALIDATION.md) · [설계](docs/ARCHITECTURE.md) · [실기기 점검표](docs/DEVICE_TEST_PLAN.md)
+
+Android는 접근성 오버레이와 터치 제스처를 사용하는 가상 커서입니다. HID 마우스·호버·일반 우클릭·보호 화면 조작을 제공하지 않습니다. 스크롤·핀치는 커서가 가리키는 콘텐츠의 지원 여부에 따르며, 가장자리에서는 핀치 두 점이 화면 안에 들어오도록 중심을 이동합니다. Android 최근 앱·홈·뒤로는 [AccessibilityService의 공식 전역 동작](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)으로 실행합니다. 실제 손가락 터치·다른 서비스가 제스처를 취소할 수 있습니다. Windows는 [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)을 사용하고 시스템 보안 정책을 따릅니다.

@@ -21,14 +21,16 @@ import dev.galaxy.airmouse.link.WearLink
 
 class MainActivity : ComponentActivity() {
     private lateinit var store: SettingsStore
+    private lateinit var remotes: RemoteStore
     private var discovery: WearLink?=null
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState); enableEdgeToEdge(); store=SettingsStore(this)
+        super.onCreate(savedInstanceState); enableEdgeToEdge(); store=SettingsStore(this); remotes=RemoteStore(this)
         discovery=WearLink(this,"airmouse_watch_v1") { _,_ -> }; discovery?.start()
         setContent {
             val s by store.state.collectAsState()
             val status by ServiceBridge.state.collectAsState()
             val link by discovery!!.state.collectAsState()
+            val remoteSettings by remotes.state.collectAsState()
             var showConsent by remember { mutableStateOf(false) }
             fun update(next: MouseSettings) { store.update(next); ServiceBridge.service?.refreshSettings() }
             MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFF80D8FF),background=Color(0xFF080E18),surface=Color(0xFF152033),secondary=Color(0xFFB7C9E8))) {
@@ -40,7 +42,7 @@ class MainActivity : ComponentActivity() {
                         Card(shape=RoundedCornerShape(28.dp)) {
                             Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                                 Text(if(status.active) "●  터치패드 제어 중" else if(status.running && s.enabled) "●  워치 입력 대기" else "○  일시 중지",color=if(status.active) Color(0xFF80E6BD) else MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
-                                Text(link.node?.let { "${link.name} · ${if(link.nearby) "근거리 연결" else "원격 연결 (지연 가능)"}" } ?: "워치 앱 설치·페어링을 확인하세요")
+                                Text(if(remoteSettings.receiver) "수신 모드 · 휴대전화에 연결키를 등록하세요" else link.node?.let { "${link.name} · ${if(link.nearby) "근거리 연결" else "원격 연결 (지연 가능)"}" } ?: "워치 앱 설치·페어링을 확인하세요")
                                 if(status.battery>=0) Text("워치 배터리 ${status.battery}%  ·  추정 입력 지연 ${status.latencyMs} ms")
                                 Text("접근성 서비스: ${if(status.running) "사용 중" else "활성화 필요"}")
                                 Button(onClick={showConsent=true},modifier=Modifier.fillMaxWidth()) { Text(if(status.running) "접근성 설정 열기" else "커서 제어 설정하기") }
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         (status.error ?: link.error)?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+                        RemoteDevicesCard(remotes) { ServiceBridge.service?.refreshSettings() }
                         SettingsCard("움직임") {
                             ValueSlider("커서 속도",s.speed,.25f..3f,"%.2f×".format(s.speed)) { update(s.copy(speed=it)) }
                             SettingSwitch("좌우 방향 반전",s.invertX) { update(s.copy(invertX=it)) }
@@ -63,17 +66,17 @@ class MainActivity : ComponentActivity() {
                         }
                         SettingsCard("시작하기") {
                             Text("1  휴대전화와 워치에 각각 APK를 설치합니다.\n2  Galaxy Wearable에서 두 기기를 페어링합니다.\n3  위의 접근성 설정에서 Air Mouse를 켭니다.\n4  워치 앱을 열면 바로 터치패드가 나타납니다.")
-                            Text("왼쪽 ¾: 손가락 이동과 탭으로 커서·클릭 제어\n오른쪽 ¼: 위아래로 밀어 스크롤\n워치 앱을 벗어나면 입력이 중지됩니다.")
+                            Text("화면 전체: 손가락 이동·탭 클릭\n두 손가락 이동: 가로·세로 스크롤\n두 손가락 벌리기·모으기: 확대·축소\n더블탭 홀드 후 이동: 스크롤\n세 손가락 위로 밀기: 최근 앱\n조작할 기기는 위의 연결 기기에서 선택합니다.\n천천히 이동하면 정밀하게, 빠르게 이동하면 더 멀리 움직입니다.\n워치 앱을 벗어나면 입력이 중지됩니다.")
                             Text("접근성 제스처를 이용하므로 실제 마우스 포인터·호버·우클릭은 지원하지 않습니다. 잠금 화면에서는 동작하지 않습니다.",style=MaterialTheme.typography.bodySmall)
                         }
-                        Text("개인정보 보호 · 화면 내용을 읽거나 수집하지 않습니다. 입력은 페어링된 기기 사이의 Data Layer로만 전송합니다.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("개인정보 보호 · 화면 내용이나 입력 내역을 읽거나 저장하지 않습니다. 워치 입력은 Data Layer로, 등록한 PC·탭에는 연결키로 인증·암호화한 로컬 Wi-Fi로 전달합니다.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if(showConsent) AlertDialog(onDismissRequest={showConsent=false},title={Text("접근성 권한 안내")},text={Text("Air Mouse는 다른 앱 위에 커서를 표시하고, 워치에서 요청한 탭·길게 누르기·드래그·스크롤을 실행합니다. 화면 내용이나 입력 내역을 읽거나 저장하지 않습니다. Android 설정에서 직접 동의하고 활성화해야 하며 언제든 해제할 수 있습니다.")},confirmButton={TextButton(onClick={showConsent=false; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("설정으로 이동")}},dismissButton={TextButton(onClick={showConsent=false}){Text("취소")}})
                 }
             }
         }
     }
-    override fun onResume() { super.onResume(); if(::store.isInitialized) store.refresh() }
+    override fun onResume() { super.onResume(); if(::store.isInitialized) store.refresh(); if(::remotes.isInitialized) remotes.refresh() }
     override fun onDestroy() { discovery?.close(); super.onDestroy() }
 }
 

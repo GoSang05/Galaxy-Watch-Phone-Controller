@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         controller = WatchController(this)
         setContent {
             val state by controller.state.collectAsState()
-            MaterialTheme { TouchpadScreen(state, controller::move, controller::scroll, controller::action) }
+            MaterialTheme { TouchpadScreen(state, controller::move, controller::scroll, controller::action,controller::zoom) }
         }
     }
     override fun onResume() {

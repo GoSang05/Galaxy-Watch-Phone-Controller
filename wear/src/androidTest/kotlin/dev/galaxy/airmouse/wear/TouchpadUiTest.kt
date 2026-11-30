@@ -14,10 +14,12 @@ class TouchpadUiTest {
     @get:Rule val compose = createComposeRule()
     private val moves = mutableListOf<Offset>()
     private val scrolls = mutableListOf<Float>()
+    private val pans = mutableListOf<Offset>()
+    private val zooms = mutableListOf<Float>()
     private val actions = mutableListOf<Kind>()
     private fun show(ready: Boolean = true) {
         compose.setContent {
-            MaterialTheme { TouchpadScreen(WatchState(ready=ready), { x,y -> moves.add(Offset(x,y)) }, { scrolls.add(it) }, { actions.add(it) }) }
+            MaterialTheme { TouchpadScreen(WatchState(ready=ready), { x,y,_ -> moves.add(Offset(x,y)) }, { x,y -> pans.add(Offset(x,y)); scrolls.add(y) }, { actions.add(it) }, { zooms.add(it) }) }
         }
     }
     @Test fun wholeScreenIsOneTouchpadWithoutScrollbar() {
@@ -26,6 +28,8 @@ class TouchpadUiTest {
         val pad = compose.onNodeWithTag("touchpad").fetchSemanticsNode().boundsInRoot
         assertEquals(root, pad)
         compose.onNodeWithTag("scrollbar").assertDoesNotExist()
+        compose.onNodeWithTag("open-menu").assertDoesNotExist()
+        compose.onNodeWithText("다음 기기").assertDoesNotExist()
     }
     @Test fun padSwipeMovesCursorWithoutClicksOrScroll() {
         show()
@@ -123,18 +127,20 @@ class TouchpadUiTest {
         assertTrue(moves.sumOf { it.x.toDouble() }>0)
         assertTrue(actions.isEmpty())
     }
-    @Test fun twoFingerStationaryHoldAndHorizontalDragDoNotClickOrMoveCursor() {
+    @Test fun twoFingerHorizontalPanScrollsWithoutClickOrCursorMovement() {
         show()
         compose.onNodeWithTag("touchpad").performTouchInput {
             down(0,Offset(width*.35f,height*.5f))
             down(1,Offset(width*.55f,height*.5f))
             advanceEventTime(800)
-            moveBy(0,Offset(width*.15f,0f))
-            moveBy(1,Offset(width*.15f,0f))
+            updatePointerTo(0,Offset(width*.5f,height*.5f))
+            updatePointerTo(1,Offset(width*.7f,height*.5f))
+            move()
             up(0); up(1)
         }
         compose.waitForIdle()
-        assertTrue(scrolls.isEmpty()); assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+        assertEquals(0f,scrolls.sum(),.001f); assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+        assertTrue(pans.sumOf { it.x.toDouble() }<0); assertTrue(zooms.isEmpty())
     }
     @Test fun addingSecondFingerDuringCursorDragSwitchesToScrollWithoutJump() {
         show()
@@ -167,6 +173,7 @@ class TouchpadUiTest {
         compose.waitForIdle()
         assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
         assertEquals(0f, scrolls.sum(), .001f)
+        assertTrue(pans.sumOf { it.x.toDouble() }<0)
     }
     @Test fun longPressStillWorks() {
         show()
@@ -197,5 +204,46 @@ class TouchpadUiTest {
         }
         compose.waitForIdle()
         assertTrue(moves.isEmpty()); assertTrue(scrolls.isEmpty()); assertTrue(actions.isEmpty())
+    }
+    @Test fun pinchOutAndInZoomWithoutMovingOrScrolling() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0,Offset(width*.4f,height*.5f)); down(1,Offset(width*.6f,height*.5f))
+            updatePointerTo(0,Offset(width*.2f,height*.5f)); updatePointerTo(1,Offset(width*.8f,height*.5f)); move()
+            up(0); up(1)
+        }
+        compose.waitForIdle()
+        assertTrue(zooms.sum()>0); assertTrue(moves.isEmpty()); assertTrue(pans.isEmpty()); assertTrue(actions.isEmpty())
+        zooms.clear()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0,Offset(width*.2f,height*.5f)); down(1,Offset(width*.8f,height*.5f))
+            updatePointerTo(0,Offset(width*.4f,height*.5f)); updatePointerTo(1,Offset(width*.6f,height*.5f)); move()
+            up(1); up(0)
+        }
+        compose.waitForIdle()
+        assertTrue(zooms.sum()<0); assertTrue(moves.isEmpty()); assertTrue(pans.isEmpty()); assertTrue(actions.isEmpty())
+    }
+    @Test fun diagonalPanIncludesBothAxesAndNeverPinches() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0,Offset(width*.3f,height*.6f)); down(1,Offset(width*.5f,height*.6f))
+            updatePointerTo(0,Offset(width*.45f,height*.4f)); updatePointerTo(1,Offset(width*.65f,height*.4f)); move()
+            up(0); up(1)
+        }
+        compose.waitForIdle()
+        assertTrue(pans.sumOf { it.x.toDouble() }<0); assertTrue(pans.sumOf { it.y.toDouble() }>0)
+        assertTrue(zooms.isEmpty()); assertTrue(moves.isEmpty()); assertTrue(actions.isEmpty())
+    }
+    @Test fun threeFingerUpOpensRecentAppsOnceWithoutClickOrScroll() {
+        show()
+        compose.onNodeWithTag("touchpad").performTouchInput {
+            down(0,Offset(width*.3f,height*.65f)); down(1,Offset(width*.5f,height*.65f)); down(2,Offset(width*.7f,height*.65f))
+            updatePointerTo(0,Offset(width*.3f,height*.4f)); updatePointerTo(1,Offset(width*.5f,height*.4f)); updatePointerTo(2,Offset(width*.7f,height*.4f)); move()
+            updatePointerTo(0,Offset(width*.3f,height*.3f)); updatePointerTo(1,Offset(width*.5f,height*.3f)); updatePointerTo(2,Offset(width*.7f,height*.3f)); move()
+            up(0); up(1); up(2)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(Kind.RECENTS),actions)
+        assertTrue(moves.isEmpty()); assertTrue(pans.isEmpty()); assertTrue(zooms.isEmpty())
     }
 }
