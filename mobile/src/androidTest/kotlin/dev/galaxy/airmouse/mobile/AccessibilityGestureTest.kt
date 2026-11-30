@@ -10,7 +10,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.galaxy.airmouse.core.Kind
 import org.junit.Assert.*
-import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
@@ -27,7 +26,7 @@ class AccessibilityGestureTest {
         val until=SystemClock.uptimeMillis()+8000
         while(ServiceBridge.service==null && SystemClock.uptimeMillis()<until) SystemClock.sleep(50)
         val service=ServiceBridge.service
-        assumeNotNull("Enable Air Mouse through Android Settings before this device test",service)
+        assertNotNull("Live service required; instrumentation may stop its target process. Prefer tools/verify_accessibility_drag.py on a real phone.",service)
         val context=i.targetContext
         val activity=i.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val events=CopyOnWriteArrayList<Touch>()

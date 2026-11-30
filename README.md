@@ -1,8 +1,10 @@
-# Galaxy Watch Touchpad — Air Mouse 1.3.1
+# Galaxy Watch Touchpad — Air Mouse 1.3.2
 
 Galaxy Watch8을 휴대전화·갤럭시탭·Windows PC의 무선 터치패드로 사용하는 Kotlin / Compose 앱입니다. **자이로·가속도계 등 센서는 사용하지 않습니다.** 워치 화면 전체가 터치패드이며, 앱을 벗어나면 입력을 중지합니다.
 
 ## 이번 버전
+
+**1.3.2 폰 업데이트:** 로컬 접근성 드래그가 정지 직후 취소되던 문제를 수정했습니다. 멈춘 동안에는 눌린 터치를 그대로 유지하고, 이동하거나 뗄 때만 터치를 이어 보냅니다. 화면 픽셀보다 작은 변화도 잘못된 연속 터치를 만들지 않게 처리했습니다. 실제 Galaxy S24에서 4개 터치 회귀 시나리오와 워치→Data Layer→폰의 드래그 전달을 확인했습니다. 폰 APK는 1.3.2이고 변경 없는 워치 APK는 1.3.1입니다. 같은 로컬 인증서로 서명했으며 서로 호환됩니다.
 
 | 워치 조작 | Android 휴대전화·탭 | Windows PC |
 |---|---|---|
@@ -126,6 +128,15 @@ python -m unittest discover -s desktop -v
 python desktop/receiver.py
 .\desktop\build.ps1
 ```
+
+사용자가 접근성 서비스를 켠 USB 폰에서 실제 드래그를 확인하려면 debug APK 설치 후 아래 검사를 사용합니다. 다른 앱 대신 비어 있는 진단 화면에만 터치를 보냅니다. 진단 Activity는 debug 빌드에만 포함하고 Android의 DUMP 권한으로 보호하며 release APK에는 포함하지 않습니다. 폰과 같은 프로세스에 접근성 서비스가 있어 instrumentation으로 앱을 종료하는 방식 대신 실행 중 서비스를 사용합니다.
+
+```powershell
+python tools/verify_accessibility_drag.py --adb PATH_TO_ADB --phone PHONE_SERIAL
+python tools/verify_accessibility_drag.py --adb PATH_TO_ADB --phone PHONE_SERIAL --watch WATCH_SERIAL --watch-only
+```
+
+첫 명령은 정지 유지·픽셀 미만 이동·이동 없이 해제·전송 중 빠른 해제를 검사합니다. 두 번째는 워치 화면의 터치를 재현해 실제 Data Layer와 폰 접근성 서비스를 통과한 DOWN/MOVE/UP을 검사합니다. 검사 중에는 실제 기기의 화면을 만지지 않고, 완료 후 일반 Air Mouse 앱으로 돌아갑니다.
 
 프로젝트는 `core`(프로토콜·가속·경계·암호화·HID 보고서), `link`(Data Layer·LAN 연결), `wear`(터치 제스처·UI), `mobile`(중계·수신·접근성 커서·Bluetooth HID·설정), `desktop`(Windows 수신기)로 나뉩니다. Gradle·Python 라이브러리 버전은 저장소 설정에 고정되어 있습니다.
 
